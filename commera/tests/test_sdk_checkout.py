@@ -398,6 +398,18 @@ class TestSdkCheckout(IntegrationTestCase):
 
 		self.assertEqual(checkout.complete(session["reference_id"])["status"], "Paid")
 
+	def test_the_confirmed_order_link_stays_on_the_shoppers_host(self):
+		self.set_commera_settings({"cod_enabled": 1, "cod_charge": 0})
+		self.fill_cart()
+		checkout.set_addresses(BILLING_ADDRESS)
+		session = checkout.start_payment(COD_PAYMENT_MODE)
+
+		link = checkout.complete(session["reference_id"])["order"]["link"]
+
+		# An absolute get_url() link would send the shopper to the site name baked into it.
+		self.assertFalse(link.startswith("http"))
+		self.assertIn("/account/orders/detail?order_id=", link)
+
 	def test_the_checkout_lists_the_lines_its_version_covers(self):
 		self.fill_cart()
 		state = checkout.set_addresses(BILLING_ADDRESS)

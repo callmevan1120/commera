@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 import frappe
 from frappe import _
 from frappe.utils.data import cstr, flt
@@ -317,9 +319,12 @@ def complete(reference_id: str | None = None) -> CheckoutResult:
 	result = resolve_checkout_payment(reference_id, get_payment_mode(reference_id))
 	order = None
 	if result.get("order_link"):
+		# Root-relative so the button stays on the host the shopper came in on; get_url() bakes in the
+		# site name, which differs from a tunnel or proxy hostname.
+		link = urlsplit(result["order_link"])
 		order = {
 			"name": result["order_name"],
-			"link": result["order_link"],
+			"link": link.path + (f"?{link.query}" if link.query else ""),
 			"grand_total": flt(result["grand_total"]),
 			"currency": result["currency"],
 		}
