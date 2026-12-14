@@ -1,0 +1,44 @@
+{% extends "commera/templates/og/base.html" %}
+
+{% block head %}
+<style>
+	.card { display: flex; height: 100%; background: #111; color: #fff; }
+	.text {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		justify-content: space-between;
+		min-width: 0;
+		padding: 60px;
+	}
+	.store { color: #d4af37; font-size: 30px; font-weight: 700; text-transform: uppercase; }
+	.title {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 4;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		margin-top: 20px;
+		font-size: 64px;
+		font-weight: 700;
+		line-height: 1.1;
+	}
+	.brand { margin-top: 16px; color: #b4b4b4; font-size: 36px; }
+	.price { font-size: 48px; font-weight: 700; }
+	.photo { flex: none; width: 630px; height: 630px; background: #fff; object-fit: cover; }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="card">
+	<div class="text">
+		<div>
+			{% if store_name %}<div class="store">{{ store_name | e }}</div>{% endif %}
+			{% if display_name %}<div class="title">{{ display_name | e }}</div>{% endif %}
+			{% if brand %}<div class="brand">{{ brand | e }}</div>{% endif %}
+		</div>
+		{% if price %}<div class="price">{{ price | e }}</div>{% endif %}
+	</div>
+	{% if photo_url %}<img class="photo" src="{{ photo_url | e }}" alt="">{% endif %}
+</div>
+{% endblock %}

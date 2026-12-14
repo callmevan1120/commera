@@ -1,0 +1,29 @@
+{
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["test_mode", "server_key"],
+ "fields": [
+  {
+   "default": "1",
+   "fieldname": "test_mode",
+   "fieldtype": "Check",
+   "label": "Sandbox Mode"
+  },
+  {
+   "fieldname": "server_key",
+   "fieldtype": "Password",
+   "label": "Server Key"
+  }
+ ],
+ "issingle": 1,
+ "module": "Commera Payment Gateways",
+ "name": "Midtrans Gateway Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ]
+}

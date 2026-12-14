@@ -1,0 +1,45 @@
+# dashboard/ is the Commera frontend, kept byte-for-byte as authored (two-space, single-quote).
+exclude: '^dashboard/'
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.1
+    hooks:
+      - id: ruff
+        name: "Run ruff import sorter"
+        args: ["--select=I", "--fix"]
+
+      - id: ruff
+        name: "Run ruff linter"
+
+      - id: ruff-format
+        name: "Run ruff formatter"
+
+  -   repo: https://github.com/biomejs/pre-commit
+      rev: "v0.1.0"  # Use the sha / tag you want to point at
+      hooks:
+      -   id: biome-check
+          additional_dependencies: ["@biomejs/biome@1.4.1"]
+
+  - repo: local
+    hooks:
+      - id: comment-length
+        name: "Keep comments to two lines"
+        entry: python3 scripts/check_comment_length.py
+        language: system
+        types_or: [python, vue, html, javascript, ts, css]
+        # Third-party bundles we ship but do not author: their banners and licence
+        # headers are theirs to keep, and rewriting them loses the provenance.
+        exclude: '(^|/)vendor/|^commera/public/themes/summer_theme/css/style\.css$'
+
+  # Whole-tree scans: too slow to justify per-commit, and they need node_modules,
+  # so they run on push. Enable with: pre-commit install --hook-type pre-push
+  - repo: local
+    hooks:
+      - id: jscpd
+        name: "Run jscpd duplication check"
+        entry: npm run --silent dupes
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+        files: ^commera/.*\.py$

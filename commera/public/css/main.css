@@ -1,0 +1,96 @@
+/* Automatic source detection would pull Bootstrap grid classes out of commera/themes/ into this
+   Tailwind-only sheet. source(none) works on Tailwind v4.0+, unlike the v4.1-only `@source not`. */
+@import "tailwindcss" source(none);
+@import "./font.css";
+@import "./theme.css";
+
+@source "../../templates";
+@source "../../www";
+@source "../js";
+
+@utility no-scrollbar {
+  @apply [scrollbar-width:none] [&::-webkit-scrollbar]:hidden;
+}
+/* Embla carousel settings */
+.embla__controls {
+  display: flex;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.embla__dots {
+  display: flex;
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.embla__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: #ccc;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+@media(max-width <=768px) {
+  .embla__dot {
+    width: 5px;
+    height: 5px;
+  }
+}
+
+.embla__dot--selected {
+  background-color: #000;
+}
+
+.banner-effect {
+  position: relative;
+  overflow: hidden;
+}
+
+.banner-effect::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.banner-effect:hover::before {
+  animation: circle-effect 0.75s forwards;
+}
+
+@keyframes circle-effect {
+  0% {
+    opacity: 1;
+    width: 0;
+    height: 0;
+  }
+
+  40% {
+    opacity: 1;
+  }
+
+  100% {
+    width: 200%;
+    height: 200%;
+    opacity: 0;
+  }
+}
+
+/* A flex row makes the sign and the amount separate items, which a right-to-left page would swap.
+   SAMA and the CBUAE put the sign left of the amount on any page. */
+[dir="rtl"] :is(.flex, .inline-flex):has(> .currency-sign) {
+  direction: ltr;
+  justify-content: flex-end;
+}

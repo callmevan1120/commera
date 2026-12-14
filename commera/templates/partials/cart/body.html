@@ -1,0 +1,298 @@
+{% set cart_currency = get_cart_currency() %}
+{% set in_source_language = get_localization().language == get_localization().default_language %}
+{% from "templates/macros/discount_code_chips.html" import discount_code_chips %}
+
+<script defer>
+	async function proceed_to_checkout(state) {
+		if (state.checkout_status !== "idle") return;
+		state.checkout_status = "saving";
+		try {
+			const selected_items = Alpine.store("cart").items.filter(item => item.selected);
+			if (!await Alpine.store("cart").validate_stock_before_checkout(selected_items)) return;
+			if (!await Alpine.store("cart").flush_sync()) return;
+			await frappe_call("/api/v2/method/commera.api.payments.generate_quotation_for_cart", { cart: { items: selected_items } });
+			state.checkout_status = "leaving";
+			window.location.href = {{ url('/cart/checkout') | tojson }} + window.location.search;
+		} catch (error) {
+			// frappe_call has shown the error.
+		} finally {
+			if (state.checkout_status === "saving") state.checkout_status = "idle";
+		}
+	}
+
+	async function resume_checkout_after_sign_in(state) {
+		const url = new URL(window.location.href);
+		if (!url.searchParams.has("checkout")) return;
+		url.searchParams.delete("checkout");
+		history.replaceState(null, "", url);
+		if ({{ (frappe.session.user != "Guest") | tojson }} && Alpine.store("cart").selected_count) {
+			await proceed_to_checkout(state);
+		}
+	}
+</script>
+
+<div class=" space-y-10" x-data="{
+		checkout_status: 'idle',
+		cart_loading: true,
+		delivery_charge: {{ delivery_charge | float }},
+		get show_delivery_charges() {
+			return this.delivery_charge > 0 && $store.cart.delivery_status === 'charged';
+		},
+		get cart_total() {
+			return ($store.cart.priced?.taxes ? $store.cart.priced.total : $store.cart.total - $store.cart.saved) + (this.show_delivery_charges ? this.delivery_charge : 0);
+		},
+	}" x-init="
+		window.addEventListener('pageshow', (event) => { if (event.persisted) checkout_status = 'idle'; });
+		await $store.cart.fetch_detail_for_cart();
+		cart_loading = false;
+		await $store.cart.load_priced();
+		await resume_checkout_after_sign_in($data);">
+
+	<div x-show="show_delivery_charges && $store.cart.free_delivery_shortfall > 0" x-transition>
+		{% call banner() %}
+		<div class="text-sm text-secondary-accent w-full text-center">
+			{{_('Add items worth')}} {% if cart_currency.is_sign %}<bdi dir="ltr">{% endif %}{{ cart_currency.symbol }}{% if not cart_currency.is_sign %} {% endif %}<span x-text="commera.format.amount(($store.cart.free_delivery_shortfall || 0), {{ cart_currency.config | tojson | forceescape }})"></span>{{ cart_currency.symbol_after }}{% if cart_currency.is_sign %}</bdi>{% endif %}
+			{{_('more to get free delivery')}}
+		</div>
+		{% endcall %}
+	</div>
+	<div x-show="$store.cart.selected_count < 1" x-transition x-transition:leave="opacity-0">
+		{% call banner() %}
+		<div class="text-sm text-secondary-accent w-full text-center">
+			{{ _('Add items to continue') }}
+		</div>
+		{% endcall %}
+	</div>
+	<div class="mb-6 md:mb-10">
+		<h1 class="mb-4 text-3xl font-semibold">{{ _('Your bag') }}</h1>
+		<h3 class="text-lg font-medium flex">
+			{{ _('Total') }} (<span x-text="$store.cart.selected_count"></span><span class=""> &nbsp; {{ _('items') }}) </span>
+			<span x-show="$store.cart.is_priced_current">{% if cart_currency.is_sign %}<bdi dir="ltr">{% endif %}{{ cart_currency.symbol }}{% if not cart_currency.is_sign %} {% endif %}<span x-text="commera.format.amount(cart_total, {{ cart_currency.config | tojson | forceescape }})" class="ps-0.5"></span>{{ cart_currency.symbol_after }}{% if cart_currency.is_sign %}</bdi>{% endif %}</span>
+			<span x-show="!$store.cart.is_priced_current" class="ps-0.5">{{ _("Updating…") }}</span>
+		</h3>
+	</div>
+	{{ plugin_slot("cart_banner") }}
+	<div class="flex flex-col ipad:flex-row md:gap-20">
+		<div class="flex-2">
+			<ol x-data='{ include_label: {{ _("Include {0} in checkout") | tojson }} }'>
+				<template x-for="cart_item in $store.cart.items" :key="cart_item.variant.item_code">
+					<li class="flex w-full items-center">
+						<input type="checkbox" x-model="cart_item.selected"
+							:aria-label="include_label.replace('{0}', cart_item.variant.item_name)"
+							class="w-5 h-5 accent-form text-accent border-accent rounded-lg focus:ring-focus me-1 md:me-2 ">
+
+						<div class="flex gap-2 rounded-lg border border-gray-300 md:gap-7 mb-4 w-full" x-data='{
+						wishlist_item:{
+							"display_name": cart_item.item.display_name,
+							"route": cart_item.item.route,
+							"name": cart_item.item.item_code,
+							"brand": cart_item.brand,
+							"default_price": cart_item.default_price,
+							"sale_price": cart_item.price,
+							"image": cart_item.item.images[0]?.image
+						}
+					}'>
+							<a :href="{{ url('/products') | tojson | forceescape }} + '/' + cart_item.item.route">
+						<img :src="cart_item.item.images.length > 0 ? cart_item.item.images[0].image : '/assets/commera/images/1.jpg'"
+								alt="Product Image" class="w-35 h-50 md:w-45 md:h-60 object-cover rounded-lg" />
+							</a>
+							<div class="mt-4 md:mt-6 flex flex-4 justify-between">
+								<div>
+									<h3 class="mb-2.5 text-sm font-medium text-brand md:text-base"><bdi x-text="cart_item.brand"></bdi></h3>
+									<h4 class="mb-2 text-sm font-medium md:text-base">
+									{% if in_source_language %}
+									<span><bdi x-text="cart_item.variant.item_name"></bdi></span>
+									{% else %}
+									<span><bdi x-text="cart_item.variant.title || cart_item.variant.item_name"></bdi></span>
+									{% endif %}
+
+									</h4>
+								
+									{% include 'templates/components/cart_product_size_dropdown.html'   %}
+									<div class="text-sm font-medium mt-2 md:mt-9 flex">
+										<template x-if="cart_item.default_price && parseFloat(cart_item.default_price) !== $store.cart.price_of(cart_item)">
+										<p class="text-sm font-medium line-through text-strikethrough me-2 flex">
+											{% if cart_currency.is_sign %}<bdi dir="ltr">{% endif %}{{ cart_currency.symbol }}{% if not cart_currency.is_sign %}
+											{% endif %}<span x-text="commera.format.amount(parseFloat(cart_item.default_price), {{ cart_currency.config | tojson | forceescape }})"></span>{{ cart_currency.symbol_after }}{% if cart_currency.is_sign %}</bdi>{% endif %}
+										</p>
+									</template>
+									&nbsp;
+									<p x-show="cart_item.available === false">{{ _("Unavailable") }}</p>
+									<p class="flex" x-show="cart_item.available !== false">{% if cart_currency.is_sign %}<bdi dir="ltr">{% endif %}{{ cart_currency.symbol }}{% if not cart_currency.is_sign %} {% endif %}<span x-text="commera.format.amount($store.cart.price_of(cart_item), {{ cart_currency.config | tojson | forceescape }})"></span>{{ cart_currency.symbol_after }}{% if cart_currency.is_sign %}</bdi>{% endif %}
+											
+										</p>
+								</div>
+									<div
+										class="flex items-center gap-1 md:gap-2 border px-1 md:px-2 py-1 w-fit mt-1 md:mt-5 rounded-lg border-gray-300 ">
+										<button
+											x-on:click="$store.cart.decrement(cart_item.item.name, cart_item.variant)"
+											class="cursor-pointer">
+											<img src="/assets/commera/icons/minus.svg" alt="">
+										</button>
+										<span x-text="cart_item.qty" class="text-sm font-medium"></span>
+										<button
+											x-on:click="$store.cart.increment(cart_item.item.name, cart_item.variant)"
+											class="cursor-pointer">
+											<img src="/assets/commera/icons/add.svg" alt="">
+										</button>
+									</div>
+								</div>
+							</div>
+							<div class="mt-6 hidden md:flex items-start " 
+							x-data='{
+								get in_wishlist() {
+									return $store.wishlist.is_in_wishlist(wishlist_item)
+									}
+								}'>
+								<button @click.prevent='
+										in_wishlist?
+										$store.wishlist.remove(wishlist_item) :
+										$store.wishlist.add(wishlist_item)'>
+								<svg xmlns="http://www.w3.org/2000/svg" width="20" height="24" viewBox="0 0 24 24"
+								 stroke="currentColor"
+								:stroke-width="in_wishlist?0:2"
+								stroke-linecap="round" 
+								stroke-linejoin="round"
+								class="lucide lucide-heart me-5 h-6 cursor-pointer" :fill="in_wishlist ? '#ff0000' : 'none'">
+									<path
+										d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+								</svg>
+								</button>
+								<button
+									class="cursor-pointer border rounded-full flex items-center justify-center p-1 me-3 -mt-1"
+									x-on:click="$store.cart.removeItem(cart_item.item.name, cart_item.variant)">
+									{{icon(name="close",classes='size-5 ')}}
+								</button>
+							</div>
+							<div class=" flex flex-col justify-between md:hidden my-6" x-data='{
+								get in_wishlist() {
+									return $store.wishlist.is_in_wishlist(wishlist_item)
+								}
+								}'>
+								<button
+									class="cursor-pointer border rounded-full flex items-center justify-center p-1 me-3"
+									x-on:click="$store.cart.removeItem(cart_item.item.name, cart_item.variant)">
+									{{icon(name="close",classes='size-5 ')}}
+								</button>
+								<button @click.prevent='
+									in_wishlist?
+									$store.wishlist.remove(wishlist_item) :
+									$store.wishlist.add(wishlist_item)
+								'>
+									<svg xmlns="http://www.w3.org/2000/svg" width="20" height="24" 
+									viewBox="0 0 24 24" 
+									stroke="currentColor"
+									:stroke-width="in_wishlist?0:2" 
+									stroke-linecap="round" 
+									stroke-linejoin="round" 
+									class="lucide lucide-heart  cursor-pointer"
+									:fill="in_wishlist ? '#ff0000' : 'none'">
+									<path
+										d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+									</svg>
+								</button>
+							</div>
+						</div>
+					</li>
+				</template>
+			</ol>
+		</div>
+		<div class="flex flex-1 flex-col">
+			<div class="flex w-full flex-col">
+				<div class="mb-5 flex items-center justify-between border-b border-gray-300 pb-3">
+					<h2 class="text-base font-medium md:text-lg capitalize">
+						{{ _('order summary') }}
+					</h2>
+				</div>
+				<div class="mb-3 flex items-center justify-between">
+					<p class="text-base font-normal text-gray-400"><span x-text="$store.cart.selected_count"></span> {{
+						_('items') }}</p>
+
+					<p class="text-base font-medium flex">{% if cart_currency.is_sign %}<bdi dir="ltr">{% endif %}{{ cart_currency.symbol }}<span x-text="commera.format.amount(($store.cart.priced?.items_total ?? $store.cart.total), {{ cart_currency.config | tojson | forceescape }})" class="me-2"></span>{{ cart_currency.symbol_after }}{% if cart_currency.is_sign %}</bdi>{% endif %}
+						</p>
+				</div>
+				<template x-for="(tax, index) in $store.cart.priced?.taxes ?? []" :key="index">
+					<div class="mb-3 flex items-center justify-between">
+						<span><bdi x-text="tax.description"></bdi></span>
+						<span>{% if cart_currency.is_sign %}<bdi dir="ltr">{% endif %}{{ cart_currency.symbol }}{% if not cart_currency.is_sign %} {% endif %}<span x-text="commera.format.amount(tax.amount, {{ cart_currency.config | tojson | forceescape }})"></span>{{ cart_currency.symbol_after }}{% if cart_currency.is_sign %}</bdi>{% endif %}</span>
+					</div>
+				</template>
+				{{ discount_code_chips("$store.cart.discount_codes", "$store.cart.saving_code", "$store.cart.remove_discount_code", classes="mb-3") }}
+				<template x-for="(discount, index) in $store.cart.discounts" :key="index">
+					<div class="mb-3 flex items-center justify-between">
+						<p class="text-base font-normal text-gray-400">
+							{{ _('Discount') }}<span x-show="discount.label"><bdi x-text="` (${discount.label})`"></bdi></span>
+						</p>
+						<p class="text-base font-medium flex text-green-700">{% if cart_currency.is_sign %}<bdi dir="ltr">{{ cart_currency.symbol }}<span x-text="commera.format.amount(-discount.amount, {{ cart_currency.config | tojson | forceescape }})"></span></bdi>{% else %}&minus;{{ cart_currency.symbol }}<span x-text="commera.format.amount(discount.amount, {{ cart_currency.config | tojson | forceescape }})"></span>{{ cart_currency.symbol_after }}{% endif %}</p>
+					</div>
+				</template>
+				<div class="mb-3 flex items-center justify-between">
+					<p class="text-base font-normal text-gray-400 capitalize">{{ _("non-refundable delivery charge") }}</p>
+					<div x-show="show_delivery_charges && $store.cart.selected_count >0">
+						<p class="text-base font-medium flex">{% if cart_currency.is_sign %}<bdi dir="ltr">{% endif %}{{ cart_currency.symbol }}<span x-text="commera.format.amount(delivery_charge, {{ cart_currency.config | tojson | forceescape }})" ></span>{{ cart_currency.symbol_after }}{% if cart_currency.is_sign %}</bdi>{% endif %}
+							</p>
+					</div>
+					<div x-show="delivery_charge <= 0 || $store.cart.delivery_status === 'free'">
+						<p class="text-base font-medium flex">{{ _("Free") }}</p>
+					</div>
+					<div x-show="delivery_charge > 0 && ($store.cart.delivery_status === 'pending' || $store.cart.delivery_status === 'failed')">
+						<p class="text-base font-medium flex">&hellip;</p>
+					</div>
+				</div>
+				<div class="mb-3 flex items-center justify-between">
+					<p class="text-base font-normal text-gray-400"> {{
+						_('Total') }}</p>
+					<p class="text-base font-medium flex" x-show="$store.cart.is_priced_current">	{% if cart_currency.is_sign %}<bdi dir="ltr">{% endif %}{{ cart_currency.symbol }}<span x-text="commera.format.amount(cart_total, {{ cart_currency.config | tojson | forceescape }})"></span>{{ cart_currency.symbol_after }}{% if cart_currency.is_sign %}</bdi>{% endif %}
+					</p>
+					<p class="text-base font-medium flex" x-show="!$store.cart.is_priced_current && $store.cart.pricing_status !== 'failed'">{{ _("Updating…") }}</p>
+					<button type="button" class="text-base font-medium underline cursor-pointer" x-show="!$store.cart.is_priced_current && $store.cart.pricing_status === 'failed'"
+						@click="$store.cart.load_priced()">{{ _("Retry") }}</button>
+				</div>
+
+				<div class="mt-6 md:mt-9">
+				</div>
+				<div class="w-full">
+					{% if frappe.session.user == "Guest" %}
+
+					{% call signup_modal("checkout") %}
+					<span
+						class=" text-white text-base font-semibold uppercase w-full h-12 py-3 bg-accent hover:bg-secondary-accent rounded-lg flex justify-center items-center gap-2.5">
+						{{ _("Checkout", context="Storefront checkout") }}
+					</span>
+					{% endcall %}
+					{% else %}
+					<button x-on:click="proceed_to_checkout($data)"
+						class="w-full h-12  py-3 bg-accent hover:bg-secondary-accent rounded-lg flex justify-center items-center gap-2.5 cursor-pointer disabled:opacity-75"
+						:disabled="checkout_status !== 'idle'">
+						<span class="flex items-center text-white text-base font-semibold uppercase">
+					
+							<span>{{ _("proceed to checkout") }}</span>
+							<div class="animate-spin inline-block size-5 border-3 border-current border-t-transparent rounded-full ms-2"
+								role="status" aria-label="loading" x-show="checkout_status !== 'idle'" x-cloak>
+							</div>
+						</span>
+					</button>
+					{% endif %}
+					<p class="mt-3 text-sm text-center text-red-700" role="status" x-show="$store.cart.sync_status === 'offline'" x-cloak>
+						{{ _("Your latest changes are not saved yet. We'll keep trying.") }}
+					</p>
+					<button type="button" x-on:click="$store.cart.copy_link()"
+						class="mt-3 w-full h-12 py-3 border border-accent rounded-lg text-accent text-base font-semibold uppercase cursor-pointer">
+						{{ _("Copy cart link") }}
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+	<div x-show="cart_loading" style="background: rgba(255,255,255,0.8)"
+		class="fixed top-0 left-0 w-full h-full z-50 flex items-center justify-center" x-cloak>
+		<div class=" p-4 rounded-md  text-lg text-accent flex items-center gap-2">
+			<div class="  animate-spin  size-5 border-3 border-current border-t-transparent  rounded-full ms-2"
+				role="status" aria-label="loading">
+			</div>
+			<span>{{_("Loading your bag")}}...</span>
+		</div>
+	</div>
+</div>
+
+

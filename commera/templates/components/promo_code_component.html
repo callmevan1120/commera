@@ -1,0 +1,53 @@
+{% import "templates/macros/modal.html" as modal %}
+{% from "templates/macros/discount_code_chips.html" import discount_code_chips %}
+<div x-data='{ discount_codes: {{ discount_code_states | tojson }} }'>
+    {{ discount_code_chips("discount_codes", "$store.cart.saving_code", "remove_discount_code") }}
+</div>
+    {% call modal.modal(button_text='apply promo code',button_classes='text-md text-secondary-accent underline decoration-accent
+    md:text-base capitalize',
+    modal_header='Apply a promo code', header_alignment='center',modal_classes='w-fit') %}
+        <div class="p-10 w-full">
+            <div class="relative w-full" x-data="{ coupon_code: '', status: 'idle' }">
+                <input type="text"
+                    class="w-full border-outline bg-white border border-gray-300 rounded-xl px-2 py-2 pl-5 pr-30 text-sm text-gray-400  focus:outline-none disabled:cursor-not-allowed disabled:opacity-75  cursor-pointer"
+                    name="prompt" placeholder="Apply Code" x-model="coupon_code" />
+                <button type="button"
+                    class="absolute right-0 top-1/2 -translate-y-1/2 cursor-pointer bg-red-800 rounded-xl p-2 px-5 text-base tracking-wide text-white transition hover:opacity-75  active:outline-offset-0 flex items-center disabled:cursor-not-allowed disabled:opacity-75"
+                    :disabled="status !== 'idle' || $store.cart.saving_code"
+                    @click="apply_coupon(coupon_code, $data)">{{ _("Apply") }}
+                    <span x-show="status !== 'idle'" x-cloak
+                        class="animate-spin size-5 border-3 border-current border-t-transparent rounded-full ms-2"
+                        role="status" aria-label="loading">
+                    </span>
+                </button>
+            </div>
+        </div>
+    {% endcall %}
+
+
+<script defer>
+    // state.status: "idle", "saving", then "leaving" while the page reloads to show the code's totals.
+    async function apply_coupon(coupon_code, state) {
+        if (state.status !== "idle") return;
+        if (!coupon_code) {
+            toast({{ _("Please enter a coupon code") | tojson }}, { type: "warning" })
+            return;
+        }
+        state.status = "saving";
+        if (!await Alpine.store("cart").add_discount_code(coupon_code)) {
+            state.status = "idle";
+            return;
+        }
+        state.status = "leaving";
+        confetti({
+            particleCount: 100,
+            spread: 70,
+            origin: { y: 0.6 }
+        });
+        window.location.reload()
+    }
+    // The checkout totals are drawn by the server, so the page reloads to show them without the code.
+    async function remove_discount_code(code) {
+        if (await Alpine.store("cart").remove_discount_code(code)) window.location.reload();
+    }
+</script>

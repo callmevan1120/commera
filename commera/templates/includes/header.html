@@ -1,0 +1,31 @@
+{% from 'templates/macros/search_bar_modal.html' import search_bar %}
+{% from "templates/macros/icon.html" import icon %}
+{% from "templates/macros/navigation_menu.html" import nav_menu %}
+{% include "templates/js/mega_menu.js.html" %}
+
+<nav class="border-gray-200 bg-white shadow-sm">
+  <div class="max-w-7xl mx-auto px-6 md:px-10 py-5 flex items-center justify-between">
+    <a class="rtl:space-x-reverse" href="{{ url('/') | e }}">
+      {# Frappe's Jinja environment has no autoescape, so owner-authored settings are escaped here. #}
+      <img src="{{ header_data.brand_logo | e }}" alt="{{ header_data.store_name | e }} Logo" class="w-12 h-12 object-contain" />
+    </a>
+    {% block storefront_nav %}
+    <ul class="hidden items-center md:gap-5  lg:gap-6 xl:gap-10  ipad:flex rtl:space-x-reverse ps-3 ipad-pro:ms-0">
+      {{ nav_menu(header_data.navigation_menu) }}
+    </ul>
+    {% endblock %}
+
+    <div class="hidden md:flex md:max-w-2xs lg:max-w-xs w-full mx-2">
+      {{search_bar()}}
+    </div>
+    <div class="items-center hidden md:flex me-1">
+      {% include "templates/components/core/language_selector.html" %}
+    </div>
+    <div class="flex items-center gap-5">
+      {% include "templates/components/wishlist_icon.html" %}
+      {% include "templates/components/user_dropdown.html" %}
+      {% include "templates/components/cart_dropdown.html" %}
+      {% include "templates/components/mobile_header.html" %}
+    </div>
+  </div>
+</nav>

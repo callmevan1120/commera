@@ -1,0 +1,88 @@
+
+name: CI
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+  pull_request:
+  merge_group:
+  schedule:
+    - cron: "0 3 * * 1"
+
+concurrency:
+  group: develop-commera-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  storefront-js:
+    runs-on: ubuntu-latest
+    name: Storefront JS
+    timeout-minutes: 5
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # The package has no dependencies, so there is nothing to install.
+      - name: Run Tests
+        working-directory: packages/storefront
+        run: node --test test/*.test.js
+
+  tests:
+    runs-on: ubuntu-latest
+    # Server usually takes 12-18 minutes; this fails a stalled setup fast.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+    name: Server
+
+    services:
+      redis-cache:
+        image: redis:alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:alpine
+        ports:
+          - 11000:6379
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=3
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v7
+
+      - name: Find tests
+        run: |
+          echo "Finding tests"
+          grep -rn "def test" > /dev/null
+
+      - name: Setup bench
+        uses: ./.github/actions/setup-bench
+
+      - name: Run Tests
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench --site test_site set-config allow_tests true
+          bench --site test_site run-tests --app commera
+        env:
+          TYPE: server
+
+      - name: Show bench output
+        if: always()
+        working-directory: /home/runner/frappe-bench
+        run: |
+          cat bench_start.log || true
+          cat logs/*.log || true
