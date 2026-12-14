@@ -1,0 +1,113 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { isAdmin } from './data/boot'
+import { firstPageRoute, firstPluginRoute } from './ia/plugins'
+import { SETTINGS_TABS } from './ia/settings'
+import { attachSettingsRouter, DEFAULT_SETTINGS_TAB, failArrival, SETTINGS_ROUTE_NAME } from './ia/settingsRoute'
+
+const routes = [
+  { path: '/', name: 'Home', component: () => import('./pages/Home.vue') },
+  { path: '/orders', name: 'Orders', component: () => import('./pages/Orders.vue') },
+  { path: '/orders/:id', name: 'OrderDetail', component: () => import('./pages/OrderDetail.vue'), meta: { split: true } },
+  { path: '/products', name: 'Products', component: () => import('./pages/Products.vue') },
+  // `split`: the page owns its own scroll — a form pane and a summary pane
+  // side by side, the way Helpdesk's ticket screen does it.
+  { path: '/products/:id', name: 'ProductDetail', component: () => import('./pages/ProductDetail.vue'), meta: { split: true } },
+  { path: '/collections', name: 'Collections', component: () => import('./pages/Collections.vue') },
+  { path: '/attributes', name: 'Attributes', component: () => import('./pages/Attributes.vue') },
+  { path: '/inventory', name: 'Inventory', component: () => import('./pages/Inventory.vue') },
+  { path: '/inventory/adjustments', name: 'Adjustments', component: () => import('./pages/Adjustments.vue') },
+  { path: '/pricing', name: 'Pricing', component: () => import('./pages/Pricing.vue') },
+  { path: '/discounts', name: 'Discounts', component: () => import('./pages/Discounts.vue') },
+  { path: '/discounts/new/:type', name: 'DiscountNew', component: () => import('./pages/DiscountDetail.vue') },
+  { path: '/discounts/:id', name: 'DiscountDetail', component: () => import('./pages/DiscountDetail.vue') },
+  { path: '/customers', name: 'Customers', component: () => import('./pages/Customers.vue') },
+  { path: '/customers/:id', name: 'CustomerDetail', component: () => import('./pages/CustomerDetail.vue') },
+  { path: '/reviews', name: 'Reviews', component: () => import('./pages/Reviews.vue') },
+  { path: '/reviews/:id', name: 'ReviewDetail', component: () => import('./pages/ReviewDetail.vue') },
+  // Overview is the dashboard, so /analytics itself holds nothing: it opens
+  // the first report.
+  { path: '/analytics', redirect: '/analytics/revenue' },
+  { path: '/analytics/revenue', name: 'RevenueReport', component: () => import('./pages/analytics/Revenue.vue') },
+  { path: '/analytics/inventory', name: 'InventoryReport', component: () => import('./pages/analytics/Inventory.vue') },
+  { path: '/analytics/storefront', name: 'StorefrontReport', component: () => import('./pages/analytics/Storefront.vue') },
+  { path: '/storefront/theme', name: 'StorefrontTheme', component: () => import('./pages/storefront/Themes.vue') },
+  {
+    path: '/storefront/theme/:theme/editor',
+    name: 'StorefrontThemeEditor',
+    component: () => import('./pages/storefront/ThemeLayoutEditor.vue'),
+    meta: { fullscreen: true },
+  },
+  { path: '/storefront/navigation', name: 'StorefrontNavigation', component: () => import('./pages/storefront/Navigation.vue') },
+  { path: '/storefront/translations', name: 'StorefrontTranslations', component: () => import('./pages/storefront/Translations.vue') },
+  {
+    path: '/storefront/translations/:lang/:resource',
+    name: 'StorefrontTranslationEditor',
+    component: () => import('./pages/storefront/TranslationEditor.vue'),
+    // The editor's two panes scroll on their own, under a header that stays put.
+    meta: { split: true },
+  },
+  { path: '/storefront/pages', name: 'StorefrontPages', component: () => import('./pages/storefront/Pages.vue') },
+  // A Shop Web Page is named by its title, so this shadows a page literally titled "new" —
+  // rare enough to live with, and the editor is still reachable from the list row.
+  { path: '/storefront/pages/new', name: 'StorefrontPageNew', component: () => import('./pages/storefront/PageDetail.vue') },
+  { path: '/storefront/pages/:name', name: 'StorefrontPageDetail', component: () => import('./pages/storefront/PageDetail.vue') },
+  // No component on purpose: RouterView renders nothing for a matched record without one,
+  // so the page App.vue hands it stays mounted behind the modal.
+  {
+    // No tab is the phone's list of sections; on a desktop it shows the default tab.
+    path: '/settings/:tab?',
+    name: SETTINGS_ROUTE_NAME,
+    // beforeEnter, not `redirect`: a redirect function must always return a location,
+    // and an unknown tab is the only case that moves.
+    beforeEnter: (to) => {
+      if (!to.params.tab) return true
+      const known = SETTINGS_TABS.some((settingsTab) => settingsTab.value === to.params.tab)
+      return known ? true : { path: `/settings/${DEFAULT_SETTINGS_TAB}`, replace: true }
+    },
+  },
+  // Like /analytics, an app with several pages is a disclosure in the sidebar, so its own path opens the first page.
+  {
+    path: '/plugins/:app',
+    redirect: (to) =>
+      firstPageRoute(to.params.app) ?? { name: 'NotFound', params: { pathMatch: to.path.slice(1).split('/') } },
+  },
+  { path: '/plugins/:app/:page/:path(.*)*', name: 'PluginPage', component: () => import('./pages/PluginPage.vue') },
+  { path: '/no-pages', name: 'NoPages', component: () => import('./pages/NoPages.vue') },
+  // Last, so it only catches what nothing above claimed: without it an unknown path rendered the
+  // shell with an empty content area, which reads as a screen that failed to load.
+  { path: '/:pathMatch(.*)*', name: 'NotFound', component: () => import('./pages/NotFound.vue') },
+]
+
+export const router = createRouter({
+  history: createWebHistory('/commera'),
+  routes,
+  scrollBehavior: () => ({ top: 0 }),
+})
+
+// ia/settingsRoute derives the dialog's open/tab state from the URL, and needs the
+// instance to push and to remember the page the dialog was opened over.
+attachSettingsRouter(router)
+
+router.beforeEach((to) => {
+  if (isAdmin || to.path.startsWith('/plugins/')) return true
+  const target = firstPluginRoute() ?? '/no-pages'
+  return to.path === target ? true : { path: target, replace: true }
+})
+
+// A rebuild renames every lazy chunk, so a tab opened before it fails to import the next screen it has not loaded yet.
+// A full load fetches the new chunk names; the remembered target stops a chunk that is really gone from reloading forever.
+const STALE_CHUNK = /dynamically imported module|Importing a module script failed|Unable to preload CSS/
+const STALE_CHUNK_RELOAD = 'commera:stale-chunk-reload'
+
+router.onError((error, to) => {
+  if (STALE_CHUNK.test(error?.message) && sessionStorage.getItem(STALE_CHUNK_RELOAD) !== to.fullPath) {
+    sessionStorage.setItem(STALE_CHUNK_RELOAD, to.fullPath)
+    window.location.assign(router.resolve(to.fullPath).href)
+    return
+  }
+  failArrival()
+})
+
+router.afterEach((_to, _from, failure) => {
+  if (!failure) sessionStorage.removeItem(STALE_CHUNK_RELOAD)
+})

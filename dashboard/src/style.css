@@ -1,0 +1,154 @@
+@tailwind base;
+
+/* Reconstructed from the 2026-12-08 production build (app-BPa_M_Xu.css): the
+   original style.css was never committed, so its custom rules were recovered
+   verbatim from the built stylesheet that sits between the base and utilities
+   layers. Declarations are de-minified; values are unchanged. */
+
+@property --scroll-fade-top {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0;
+}
+@property --scroll-fade-bottom {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0;
+}
+@property --scroll-fade-left {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0;
+}
+@property --scroll-fade-right {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0;
+}
+.scroll-fade {
+	--scroll-fade-size: 2rem;
+	--scroll-fade-vertical: linear-gradient(to bottom, transparent, #000 var(--scroll-fade-top), #000 calc(100% - var(--scroll-fade-bottom)), transparent);
+	--scroll-fade-horizontal: linear-gradient(to right, transparent, #000 var(--scroll-fade-left), #000 calc(100% - var(--scroll-fade-right)), transparent);
+	-webkit-mask-image: var(--scroll-fade-vertical), var(--scroll-fade-horizontal);
+	mask-image: var(--scroll-fade-vertical), var(--scroll-fade-horizontal);
+	-webkit-mask-composite: source-in;
+	mask-composite: intersect;
+}
+.scroll-fade-top {
+	--scroll-fade-top: var(--scroll-fade-size);
+}
+.scroll-fade-bottom {
+	--scroll-fade-bottom: var(--scroll-fade-size);
+}
+.scroll-fade-left {
+	--scroll-fade-left: var(--scroll-fade-size);
+}
+.scroll-fade-right {
+	--scroll-fade-right: var(--scroll-fade-size);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.scroll-fade {
+		transition: --scroll-fade-top .15s ease-out, --scroll-fade-bottom .15s ease-out, --scroll-fade-left .15s ease-out, --scroll-fade-right .15s ease-out;
+	}
+}
+
+/* red-7, not frappe-ui's red-5: red-5 on the dark page fails AA for 13px text. */
+[data-slot="error"][role="alert"],
+[data-slot="label"] > [aria-hidden="true"].text-ink-red-5 {
+	--tw-text-opacity: 1;
+	color: color-mix(in srgb, var(--ink-red-7, oklch(49.7% .185 27.335)) calc(var(--tw-text-opacity, 1) * 100%), transparent);
+}
+[data-slot="error"][role="alert"] {
+	text-wrap: pretty;
+}
+
+input[type="number"] {
+	appearance: textfield;
+	font-variant-numeric: tabular-nums;
+}
+input[type="number"]::-webkit-inner-spin-button {
+	-webkit-appearance: none;
+	margin: 0;
+}
+input[type="number"]::-webkit-outer-spin-button {
+	-webkit-appearance: none;
+	margin: 0;
+}
+
+/* gray-6 lifts: frappe-ui's gray-5 versions measure 4.18:1 at 13px, under AA. */
+[data-slot="tab-buttons"] [data-state="inactive"] .text-ink-gray-5:not(:hover) {
+	--tw-text-opacity: 1;
+	color: color-mix(in srgb, var(--ink-gray-6, oklch(43.9% 0 0)) calc(var(--tw-text-opacity, 1) * 100%), transparent);
+}
+[data-slot="group-label"].text-ink-gray-4 {
+	--tw-text-opacity: 1;
+	color: color-mix(in srgb, var(--ink-gray-6, oklch(43.9% 0 0)) calc(var(--tw-text-opacity, 1) * 100%), transparent);
+}
+[data-page-title] :is(a, button).text-ink-gray-5:not(:hover),
+[data-slot="list-header"][class~="text-ink-gray-6"] [data-slot="list-header-cell"] button.text-ink-gray-5 {
+	--tw-text-opacity: 1;
+	color: color-mix(in srgb, var(--ink-gray-6, oklch(43.9% 0 0)) calc(var(--tw-text-opacity, 1) * 100%), transparent);
+}
+
+/* red-7 surfaces in dark mode carry ink-gray-9 text; resting red-7 is too dark for the red-6 text. */
+[data-theme="dark"] button.bg-surface-red-7 {
+	--tw-text-opacity: 1;
+	color: color-mix(in srgb, var(--ink-gray-9, oklch(16.8% 0 0)) calc(var(--tw-text-opacity, 1) * 100%), transparent);
+}
+[data-theme="dark"] button.bg-surface-red-7:hover {
+	--tw-bg-opacity: 1;
+	background-color: color-mix(in srgb, var(--surface-red-6, oklch(59.5% .208 26.283)) calc(var(--tw-bg-opacity, 1) * 100%), transparent);
+}
+[data-theme="dark"] button.bg-surface-red-7:active {
+	--tw-bg-opacity: 1;
+	background-color: color-mix(in srgb, var(--surface-red-5, oklch(77.2% .118 19.495)) calc(var(--tw-bg-opacity, 1) * 100%), transparent);
+}
+
+[data-reka-combobox-viewport] [data-slot="group"] + [data-slot="group"] {
+	--tw-border-opacity: 1;
+	border-top-width: 1px;
+	border-color: color-mix(in srgb, var(--outline-gray-2, oklch(91.3% 0 0)) calc(var(--tw-border-opacity, 1) * 100%), transparent);
+	margin-top: .25rem;
+	padding-top: .25rem;
+}
+
+h2[tabindex="-1"]:focus {
+	outline: none;
+}
+
+:root {
+	--focus-outline-default: 2px solid var(--outline-gray-5);
+}
+[data-theme="dark"] {
+	--focus-outline-default: 3px solid var(--outline-gray-5);
+}
+
+[role="listbox"][data-slot="content"] {
+	max-width: min(var(--reka-combobox-content-available-width, 100vw), calc(100vw - 2rem));
+}
+@media (width <= 639px) {
+	[role="listbox"][data-slot="content"] {
+		max-width: var(--reka-combobox-trigger-width);
+	}
+}
+[role="listbox"][data-slot="content"] [data-slot="item"] {
+	overflow-wrap: anywhere;
+	min-width: 0;
+}
+
+* {
+	scrollbar-width: none;
+}
+::-webkit-scrollbar {
+	display: none;
+}
+
+.list-row-px-2 {
+	--list-row-padding-x: .5rem;
+}
+.list-row-px-3 {
+	--list-row-padding-x: .75rem;
+}
+
+@tailwind components;
+@tailwind utilities;
