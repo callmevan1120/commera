@@ -104,6 +104,7 @@ class CommeraSettings(Document):
 		homepage_meta_description: DF.SmallText | None
 		homepage_meta_title: DF.Data | None
 		homepage_og_image: DF.AttachImage | None
+		include_so_reservation_in_stock: DF.Check
 		instagram_url: DF.Data | None
 		link_color: DF.Color | None
 		link_hover_color: DF.Color | None

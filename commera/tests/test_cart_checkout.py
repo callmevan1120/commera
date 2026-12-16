@@ -765,6 +765,30 @@ class TestCartCheckout(IntegrationTestCase):
 			{"stock_qty": 0, "in_stock": 0, "unlimited": 0},
 		)
 
+	def test_submitted_sales_order_reservation_reduces_available_stock(self):
+		# No Singles row: a site predating the field deducts reservations by default.
+		frappe.db.sql(
+			"DELETE FROM tabSingles WHERE doctype=%s AND field=%s",
+			("Commera Settings", "include_so_reservation_in_stock"),
+		)
+		item_code = self.create_item(sale_rate=None, stock_qty=10)
+		frappe.db.set_value("Bin", {"item_code": item_code, "warehouse": self.warehouse}, "reserved_qty", 10)
+
+		self.assertEqual(
+			get_available_stocks([item_code], self.warehouse)[item_code],
+			{"stock_qty": 0, "in_stock": 0, "unlimited": 0},
+		)
+
+	def test_available_stock_can_ignore_sales_order_reservation(self):
+		item_code = self.create_item(sale_rate=None, stock_qty=10)
+		frappe.db.set_value("Bin", {"item_code": item_code, "warehouse": self.warehouse}, "reserved_qty", 10)
+		frappe.db.set_single_value("Commera Settings", "include_so_reservation_in_stock", 0)
+
+		self.assertEqual(
+			get_available_stocks([item_code], self.warehouse)[item_code],
+			{"stock_qty": 10, "in_stock": 1, "unlimited": 0},
+		)
+
 	def test_a_drop_ship_item_is_available_with_no_stock(self):
 		item_code = self.create_item(sale_rate=None, stock_qty=0, delivered_by_supplier=1)
 

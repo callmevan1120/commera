@@ -24,6 +24,7 @@
   "column_break_nnvn",
   "cod_charge",
   "ecommerce_warehouse",
+  "include_so_reservation_in_stock",
   "price_list_section",
   "default_price_list",
   "column_break_sgnu",
@@ -279,6 +280,13 @@
    "fieldtype": "Link",
    "label": "Ecommerce Warehouse",
    "options": "Warehouse"
+  },
+  {
+   "default": "1",
+   "description": "When on, available stock deducts Bin reserved qty (submitted, undelivered Sales Orders). Turn off to ignore Sales Order reservations and deduct only POS reservations.",
+   "fieldname": "include_so_reservation_in_stock",
+   "fieldtype": "Check",
+   "label": "Deduct SO Reservation from Available Stock"
   },
   {
    "fieldname": "column_break_pkyw",

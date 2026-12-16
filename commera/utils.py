@@ -865,13 +865,20 @@ def get_available_stocks(item_codes, warehouse):
 		row_by_item_code.update({cstr(row.item_code): row for row in rows})
 
 	pos_reserved_by_item_code = get_pos_reserved_qtys(item_codes, warehouse)
+	# No Singles row predates this field; absent means deduct (default on) — a saved 0 is the only off state.
+	stored_reservation = frappe.db.sql(
+		"SELECT value FROM tabSingles WHERE doctype=%s AND field=%s",
+		("Commera Settings", "include_so_reservation_in_stock"),
+		as_dict=True,
+	)
+	include_so_reservation = not stored_reservation or cint(stored_reservation[0]["value"])
 
 	stock_by_item_code = {}
 	for item_code in item_codes:
 		row = row_by_item_code.get(item_code)
 		actual_qty = (
 			flt(row.actual_qty if row else 0)
-			- flt(row.reserved_qty if row else 0)
+			- (flt(row.reserved_qty if row else 0) if include_so_reservation else 0)
 			- flt(pos_reserved_by_item_code.get(item_code))
 		)
 		unlimited = bool(row and (cint(row.delivered_by_supplier) or not cint(row.is_stock_item)))
