@@ -4,7 +4,7 @@ from frappe.website.utils import build_response
 
 from commera.api.permission import has_app_permission
 from commera.builder_themes.pages import is_builder_theme_path
-from commera.core import get_session_frc_customer
+from commera.core import get_commera_site_config, get_session_frc_customer
 from commera.localization import StorefrontLanguages, get_request_path, strip_language_prefix
 from commera.localization.routing import is_page_path
 
@@ -51,7 +51,9 @@ def is_storefront_hidden() -> bool:
 	user = frappe.session.user
 	if user == "Guest":
 		return True
-	if cint(frappe.conf.get("commera_catalog_only")) and user == frappe.conf.get("commera_frc_preview_user"):
+	if cint(get_commera_site_config("commera_catalog_only")) and user == get_commera_site_config(
+		"commera_frc_preview_user"
+	):
 		return False
 	if is_frc_portal_checkout_allowed():
 		return False
@@ -60,8 +62,8 @@ def is_storefront_hidden() -> bool:
 
 def is_frc_portal_checkout_allowed() -> bool:
 	return (
-		bool(cint(frappe.conf.get("commera_catalog_only")))
-		and bool(cint(frappe.conf.get("commera_frc_portal_checkout")))
+		bool(cint(get_commera_site_config("commera_catalog_only")))
+		and bool(cint(get_commera_site_config("commera_frc_portal_checkout")))
 		and bool(get_session_frc_customer())
 		and bool(frappe.db.exists("User", {"name": frappe.session.user, "enabled": 1, "user_type": "Website User"}))
 	)

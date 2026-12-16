@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from commera.core import get_session_frc_customer
+from commera.core import get_commera_site_config, get_session_frc_customer
 from commera.utils import get_available_stocks
 
 SOURCE_FIELD = "custom_commera_frc_source_warehouse"
@@ -16,7 +16,7 @@ class SourceWarehouseError(frappe.ValidationError):
 
 
 def get_frc_source_warehouses() -> tuple[str, ...]:
-	configured = frappe.conf.get("commera_frc_checkout_warehouses")
+	configured = get_commera_site_config("commera_frc_checkout_warehouses")
 	if not isinstance(configured, list) or not configured or not get_session_frc_customer():
 		return ()
 	company = frappe.get_cached_value("Commera Settings", "Commera Settings", "company")

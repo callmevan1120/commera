@@ -934,7 +934,11 @@ function checkout(config) {
 			if (
 				!payment_methods.some((method) => method.id === this.payment_method)
 			) {
-				this.payment_method = '';
+				// A lone regular-payment method needs no choice; the picker stays hidden for it.
+				this.payment_method =
+					payment_methods.length === 1 && payment_methods[0].is_regular_payment
+						? payment_methods[0].id
+						: '';
 			}
 		},
 
@@ -1051,6 +1055,13 @@ function checkout(config) {
 			);
 		},
 
+		get is_regular_payment() {
+			return this.payment_methods.some(
+				(method) =>
+					method.id === this.payment_method && method.is_regular_payment,
+			);
+		},
+
 		get summary() {
 			const summary = this.state?.summary;
 			return this.is_cash_on_delivery ? summary?.cash_on_delivery : summary;
@@ -1149,8 +1160,9 @@ function order_confirmation() {
 		status: 'checking',
 		error: '',
 		is_cash_on_delivery:
-			new URLSearchParams(globalThis.location.search).get('payment_mode') ===
-			'COD',
+			['COD', 'Pembayaran Reguler'].includes(
+				new URLSearchParams(globalThis.location.search).get('payment_mode'),
+			),
 		order: null,
 		details: null,
 		polls: 0,

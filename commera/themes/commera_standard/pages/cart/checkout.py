@@ -2,7 +2,12 @@ import frappe
 from frappe import _
 
 from commera import seo
-from commera.core import get_address_docs, get_contact_name, get_session_frc_customer
+from commera.core import (
+	get_address_docs,
+	get_commera_site_config,
+	get_contact_name,
+	get_session_frc_customer,
+)
 from commera.localization.address_countries import AddressCountries, get_market_switches
 from commera.localization.address_states import get_address_format, get_phone_countries
 from commera.sdk import account, checkout, shop
@@ -15,7 +20,7 @@ no_cache = True
 def get_context(context):
 	is_guest = frappe.session.user == "Guest"
 	frc_customer = (
-		get_session_frc_customer() if frappe.conf.get("commera_frc_checkout_autofill") else None
+		get_session_frc_customer() if get_commera_site_config("commera_frc_checkout_autofill") else None
 	)
 	context.countries = shop.list_countries()
 	context.other_markets = shop.list_other_market_countries()

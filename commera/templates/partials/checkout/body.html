@@ -2,11 +2,13 @@
 
 <script>
     const COD_PAYMENT_MODE = "COD";
+    const REGULAR_PAYMENT_MODE = "Pembayaran Reguler";
 
     function get_available_payment_modes(){
         const payment_gateways = {{ payment_gateways | tojson }};
         const payment_modes = payment_gateways.map(gateway_name => ({ key: gateway_name, enabled: 1 }));
         payment_modes.push({ key: COD_PAYMENT_MODE, enabled: parseInt('{{ show_cod }}') });
+        payment_modes.push({ key: REGULAR_PAYMENT_MODE, enabled: parseInt('{{ show_regular_payment }}') });
         return payment_modes;
     }
     document.addEventListener('alpine:init', () => {

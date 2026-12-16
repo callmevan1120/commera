@@ -20,7 +20,7 @@ from commera.commera_ecommerce.doctype.commera_cart.commera_cart import (
 	get_quantities_by_item_code,
 	get_session_cart,
 )
-from commera.core import _get_cart_quotation
+from commera.core import FRC_REGULAR_PAYMENT_MODE, _get_cart_quotation
 from commera.discounts.selection import get_discount_codes
 from commera.guest import is_guest
 from commera.localization import url
@@ -75,8 +75,11 @@ def get_context(context, allow_guest: bool = False):
 		set_cart_context(context, commera_settings)
 	context.is_guest = is_guest()
 	payment_methods = get_checkout_payment_methods(context.cart_quotation)
-	context.payment_gateways = [method for method in payment_methods if method != COD_PAYMENT_MODE]
+	context.payment_gateways = [
+		method for method in payment_methods if method not in (COD_PAYMENT_MODE, FRC_REGULAR_PAYMENT_MODE)
+	]
 	context.show_cod = int(COD_PAYMENT_MODE in payment_methods)
+	context.show_regular_payment = int(FRC_REGULAR_PAYMENT_MODE in payment_methods)
 	# The list refreshes in the browser after the address step, so label every enabled gateway.
 	context.payment_gateway_labels = {gateway: _(gateway) for gateway in get_available_payment_modes()}
 	countries = AddressCountries.current()

@@ -692,6 +692,7 @@ class PaymentMethod(TypedDict):
 	id: str
 	title: str
 	is_cash_on_delivery: bool
+	is_regular_payment: NotRequired[bool]
 
 
 class PickupLocation(TypedDict):

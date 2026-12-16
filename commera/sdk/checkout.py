@@ -2,7 +2,7 @@ from urllib.parse import urlsplit
 
 import frappe
 from frappe import _
-from frappe.utils.data import cstr, flt
+from frappe.utils.data import cint, cstr, flt
 
 from commera.api.payments import (
 	REVIEWED_CHECKOUT_FIELD,
@@ -16,6 +16,7 @@ from commera.api.payments import (
 	get_cod_total_key,
 	get_open_gateway_payment_request,
 	get_quotation_for_cart,
+	is_frc_regular_payment_allowed,
 	open_checkout,
 	resolve_checkout_payment,
 	save_cart_quotation,
@@ -29,8 +30,10 @@ from commera.api.shipping import get_cart_shipping_options, get_priced_checkout_
 from commera.core import (
 	COD_PAYMENT_MODE,
 	FRC_REGULAR_PAYMENT_MODE,
+	get_commera_site_config,
 	get_session_frc_customer,
 	is_cod,
+	is_frc_regular_payment_mode,
 	is_shoppers_address,
 )
 from commera.frc_warehouses import AUTO_SOURCE, SOURCE_FIELD, apply_frc_source, get_frc_source_warehouses
@@ -272,6 +275,7 @@ def list_payment_methods() -> list[PaymentMethod]:
 			"id": payment_method,
 			"title": _payment_title(payment_method),
 			"is_cash_on_delivery": is_cod(payment_method),
+			"is_regular_payment": is_frc_regular_payment_mode(payment_method),
 		}
 		for payment_method in get_checkout_payment_methods(quotation)
 	]
@@ -334,10 +338,13 @@ def complete(reference_id: str | None = None) -> CheckoutResult:
 def get_payment_mode(reference_id: str) -> str | None:
 	if get_open_gateway_payment_request(reference_id):
 		return None
-	if frappe.cache.get_value(get_cod_total_key(reference_id)) is not None:
-		return COD_PAYMENT_MODE
-	# A reviewed start keeps its marker on the quotation, so a lost cache key still finds cash on delivery.
-	if frappe.db.get_value("Quotation", reference_id, REVIEWED_CHECKOUT_FIELD):
+	reviewed = frappe.cache.get_value(get_cod_total_key(reference_id)) is not None or frappe.db.get_value(
+		"Quotation", reference_id, REVIEWED_CHECKOUT_FIELD
+	)
+	# A reviewed start keeps its marker on the quotation, so a lost cache key still finds the reviewed mode.
+	if reviewed and cint(get_commera_site_config("commera_catalog_only")) and is_frc_regular_payment_allowed():
+		return FRC_REGULAR_PAYMENT_MODE
+	if reviewed:
 		return COD_PAYMENT_MODE
 	return None
 

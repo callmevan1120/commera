@@ -8,6 +8,7 @@ from commera.api.payments import COD_PAYMENT_MODE
 from commera.commera_ecommerce.doctype.commera_settings.navbar.navbar_manager import (
 	seed_menu_when_empty,
 )
+from commera.core import FRC_REGULAR_PAYMENT_MODE
 from commera.customizations import create_customizations
 from commera.indexes import ensure_performance_indexes
 from commera.localization import StorefrontLanguages
@@ -151,6 +152,16 @@ def create_payment_modes():
 	payment_modes[COD_PAYMENT_MODE] = "Cash"
 	for mode_of_payment, payment_type in payment_modes.items():
 		add_payment_mode(mode_of_payment, payment_type)
+	# FRC regular-payment orders are invoiced later by Finance, so this mode carries no account row.
+	if not frappe.db.exists("Mode of Payment", FRC_REGULAR_PAYMENT_MODE):
+		frappe.get_doc(
+			{
+				"doctype": "Mode of Payment",
+				"mode_of_payment": FRC_REGULAR_PAYMENT_MODE,
+				"enabled": True,
+				"type": "Cash",
+			}
+		).insert(ignore_if_duplicate=True)
 
 
 def add_payment_mode(mode_of_payment: str, payment_type: str):

@@ -55,9 +55,11 @@ from commera.core import (
 	FRC_REGULAR_PAYMENT_MODE,
 	_get_cart_quotation,
 	create_party,
+	get_commera_site_config,
 	get_customer_contact,
 	get_session_frc_customer,
 	is_cod,
+	is_frc_regular_payment_mode,
 	new_cart_quotation,
 	retry_on_deadlock,
 	system_user_session,
@@ -187,21 +189,30 @@ def initiate_checkout_with_mode(
 		return open_checkout(quotation, payment_mode, delivery_option, expected_total)
 
 
-def is_frc_preview_cod_allowed() -> bool:
+def is_frc_regular_payment_allowed() -> bool:
 	from commera.storefront_access import is_frc_portal_checkout_allowed
 
+	# commera_frc_preview_cod is the pre-rename flag; either spelling turns regular payment on.
+	regular_flag = cint(get_commera_site_config("commera_frc_preview_regular_payment")) or cint(
+		get_commera_site_config("commera_frc_preview_cod")
+	)
 	return (
-		bool(cint(frappe.conf.get("commera_frc_preview_cod")))
+		bool(regular_flag)
 		and (
 			is_frc_portal_checkout_allowed()
 			or (
-				frappe.session.user == frappe.conf.get("commera_frc_preview_user")
+				frappe.session.user == get_commera_site_config("commera_frc_preview_user")
 				and bool(get_session_frc_customer())
 			)
 		)
-		# Once Midtrans is configured for this shopper, COD is no longer offered to FRC.
+		# Once Midtrans is configured for this shopper, regular payment is no longer offered to FRC.
 		and not get_frc_preview_midtrans()
 	)
+
+
+def is_frc_preview_cod_allowed() -> bool:
+	# Legacy name kept for callers written against the COD-labelled flow.
+	return is_frc_regular_payment_allowed()
 
 
 def is_frc_outlet_customer(customer: str | None) -> bool:
@@ -216,15 +227,15 @@ def is_frc_outlet_customer(customer: str | None) -> bool:
 
 def is_frc_direct_submit_enabled() -> bool:
 	# FRC orders submit on placement only when the site turns this setting on.
-	return bool(cint(frappe.conf.get("commera_frc_direct_submit")))
+	return bool(cint(get_commera_site_config("commera_frc_direct_submit")))
 
 
 def get_frc_preview_midtrans(quotation=None) -> str | None:
-	profile = frappe.conf.get("commera_frc_preview_midtrans")
+	profile = get_commera_site_config("commera_frc_preview_midtrans")
 	if not (
-		cint(frappe.conf.commera_catalog_only)
+		cint(get_commera_site_config("commera_catalog_only"))
 		and profile
-		and frappe.session.user == frappe.conf.get("commera_frc_preview_user")
+		and frappe.session.user == get_commera_site_config("commera_frc_preview_user")
 	):
 		return None
 	if not (customer := get_session_frc_customer()):
@@ -243,8 +254,8 @@ def get_frc_preview_midtrans(quotation=None) -> str | None:
 
 
 def validate_checkout_enabled(payment_mode: str | None = None):
-	if cint(frappe.conf.commera_catalog_only) and not (
-		is_cod(payment_mode) and is_frc_preview_cod_allowed()
+	if cint(get_commera_site_config("commera_catalog_only")) and not (
+		is_frc_regular_payment_mode(payment_mode) and is_frc_regular_payment_allowed()
 		or payment_mode and payment_mode == get_frc_preview_midtrans()
 	):
 		raise frappe.PermissionError(_("Checkout is closed on this site."))
@@ -278,6 +289,18 @@ def open_checkout(
 	validate_expected_total(quotation, payment_mode, expected_total)
 	payment_methods = get_checkout_payment_methods(quotation, strict=True)
 
+	if is_frc_regular_payment_mode(payment_mode):
+		if FRC_REGULAR_PAYMENT_MODE not in payment_methods:
+			refuse_payment(_("Regular payment is not available."), quotation.name)
+		payable_total = get_payable_total(quotation, payment_mode)
+		frappe.cache.set_value(
+			get_reviewed_total_key(quotation.name), payable_total, expires_in_sec=COD_TOTAL_TTL_SECONDS
+		)
+		save_reviewed_checkout(quotation.name, payable_total if is_reviewed else None, quotation=quotation)
+		return {
+			"order_url": get_confirmation_url(quotation.name, payment_mode=FRC_REGULAR_PAYMENT_MODE)
+		}
+
 	if is_cod(payment_mode):
 		if COD_PAYMENT_MODE not in payment_methods:
 			refuse_payment(_("Cash on delivery is not available."), quotation.name)
@@ -285,7 +308,7 @@ def open_checkout(
 		frappe.cache.set_value(
 			get_cod_total_key(quotation.name), payable_total, expires_in_sec=COD_TOTAL_TTL_SECONDS
 		)
-		save_cod_review(quotation.name, payable_total if is_reviewed else None, quotation=quotation)
+		save_reviewed_checkout(quotation.name, payable_total if is_reviewed else None, quotation=quotation)
 		return {"order_url": get_confirmation_url(quotation.name, payment_mode=COD_PAYMENT_MODE)}
 
 	gateway = resolve_payment_mode(payment_mode)
@@ -353,9 +376,10 @@ def validate_invoice_currency(quotation):
 def get_checkout_payment_methods(quotation, strict: bool = False) -> list[str]:
 	"""Gateways that can charge the cart's currency, and cash on delivery, which has no currency limit."""
 	midtrans = get_frc_preview_midtrans(quotation)
-	if cint(frappe.conf.commera_catalog_only):
+	if cint(get_commera_site_config("commera_catalog_only")):
 		payment_methods = []
-		allow_cod = is_frc_preview_cod_allowed()
+		allow_cod = False
+		allow_regular = is_frc_regular_payment_allowed()
 	else:
 		currency = quotation.currency if quotation else MarketPrices.current().currency
 		payment_methods = [
@@ -363,8 +387,13 @@ def get_checkout_payment_methods(quotation, strict: bool = False) -> list[str]:
 			if frappe.get_cached_value(PROFILE_DOCTYPE, profile, "gateway_settings") != MIDTRANS_SETTINGS
 		]
 		allow_cod = True
+		allow_regular = False
 	if midtrans:
 		payment_methods.append(midtrans)
+	if allow_regular and frappe.db.exists(
+		"Mode of Payment", {"name": FRC_REGULAR_PAYMENT_MODE, "enabled": 1}
+	):
+		payment_methods.append(FRC_REGULAR_PAYMENT_MODE)
 	if allow_cod and frappe.get_cached_value("Commera Settings", "Commera Settings", "cod_enabled"):
 		payment_methods.append(COD_PAYMENT_MODE)
 	if not quotation:
@@ -508,8 +537,13 @@ def validate_expected_total(quotation, payment_mode: str, expected_total: float 
 	)
 
 
-def get_cod_total_key(quotation_name: str) -> str:
+def get_reviewed_total_key(quotation_name: str) -> str:
+	# Key string kept from the COD flow so in-flight reviews survive this rename.
 	return f"commera:cod_total:{quotation_name}"
+
+
+def get_cod_total_key(quotation_name: str) -> str:
+	return get_reviewed_total_key(quotation_name)
 
 
 REVIEWED_CHECKOUT_FIELD = "custom_reviewed_checkout"
@@ -552,8 +586,8 @@ def get_checkout_version(quotation, addresses: dict | None = None) -> str:
 	return sha256_hash(frappe.as_json(content))
 
 
-def save_cod_review(quotation_name: str, reviewed_total: float | None, *, quotation=None):
-	"""Every cash on delivery start writes it, so an ordinary start (None) clears an earlier agent's review."""
+def save_reviewed_checkout(quotation_name: str, reviewed_total: float | None, *, quotation=None):
+	"""Every reviewed start writes it, so an ordinary start (None) clears an earlier agent's review."""
 	reviewed_version = None
 	if reviewed_total is not None:
 		reviewed_version = get_checkout_version(quotation or frappe.get_doc("Quotation", quotation_name))
@@ -565,8 +599,11 @@ def save_cod_review(quotation_name: str, reviewed_total: float | None, *, quotat
 	)
 
 
+save_cod_review = save_reviewed_checkout
+
+
 def validate_reviewed_checkout(quotation):
-	"""Cash on delivery an agent started from a reviewed checkout must still be that checkout."""
+	"""A reviewed checkout must still be that checkout when it is placed."""
 	reviewed_version = quotation.get(REVIEWED_CHECKOUT_FIELD)
 	if reviewed_version and reviewed_version != get_checkout_version(quotation):
 		frappe.throw(
@@ -576,8 +613,8 @@ def validate_reviewed_checkout(quotation):
 		)
 
 
-def validate_cod_total(quotation):
-	# Placement re-prices for cash on delivery; a discount that ran out since checkout must not raise it quietly.
+def validate_reviewed_total(quotation):
+	# Placement re-prices the reviewed cart; a discount that ran out since checkout must not raise it quietly.
 	confirmed_total = get_confirmed_cod_total(quotation)
 	if confirmed_total is None:
 		return
@@ -592,6 +629,9 @@ def validate_cod_total(quotation):
 		title=_("Order Total Changed"),
 		exc=CheckoutPriceChangedError,
 	)
+
+
+validate_cod_total = validate_reviewed_total
 
 
 def get_confirmed_cod_total(quotation) -> float | None:
@@ -1087,7 +1127,7 @@ def save_quotation_address(quotation, address: dict):
 	from commera.core import get_session_frc_customer
 
 	frc_checkout = (
-		frappe.conf.get("commera_frc_checkout_autofill")
+		get_commera_site_config("commera_frc_checkout_autofill")
 		and get_session_frc_customer() == quotation.party_name
 		and not quotation.custom_guest_cart_key
 	)
@@ -1286,7 +1326,7 @@ def resolve_checkout_payment(reference_id: str, payment_mode: str | None = None)
 	payment_request = get_gateway_payment_request(reference_id)
 	if payment_request:
 		validate_reference_owner(payment_request.ref_doctype, payment_request.ref_docname)
-		if is_cod(payment_mode):
+		if is_cod(payment_mode) or is_frc_regular_payment_mode(payment_mode):
 			# payment_mode is attacker-controlled: without this, &payment_mode=COD double-books a paid cart.
 			refuse_payment(
 				_("A card payment is already in progress for this order."),
@@ -1308,6 +1348,10 @@ def resolve_checkout_payment(reference_id: str, payment_mode: str | None = None)
 	# the order the first one placed instead of submitting the cart again.
 	if frappe.db.get_value("Quotation", reference_id, "docstatus", for_update=True) == 1:
 		return {"status": "Paid", **quotation_purchase_summary(reference_id)}
+
+	if is_frc_regular_payment_mode(payment_mode):
+		sales_order = place_regular_order(reference_id)
+		return {"status": "Paid", **sales_order_purchase_summary(sales_order)}
 
 	if not is_cod(payment_mode):
 		refuse_payment(_("No payment record found for this order."), reference_id)
@@ -1410,7 +1454,7 @@ def place_cod_order(quotation_name: str):
 		sales_order = _make_sales_order(quotation_name, ignore_permissions=True)
 		apply_frc_order_warehouses(sales_order, quotation)
 		is_frc = is_frc_outlet_customer(quotation.party_name)
-		# The FRC portal labels this flow "Pembayaran Reguler"; invoicing stays manual with Finance.
+		# A legacy COD placement by an FRC outlet still records the regular mode; the portal offers regular directly.
 		sales_order.custom_ecommerce_payment_mode = (
 			FRC_REGULAR_PAYMENT_MODE
 			if is_frc and frappe.db.exists("Mode of Payment", FRC_REGULAR_PAYMENT_MODE)
@@ -1434,11 +1478,39 @@ def place_cod_order(quotation_name: str):
 	return sales_order
 
 
+def place_regular_order(quotation_name: str):
+	"""FRC portal order on Pembayaran Reguler: placed as reviewed, invoiced later by Finance."""
+	validate_checkout_enabled(FRC_REGULAR_PAYMENT_MODE)
+	quotation = frappe.get_doc("Quotation", quotation_name)
+	validate_persisted_address_countries(quotation)
+	validate_cart_market(quotation)
+	validate_reviewed_checkout(quotation)
+	quotation.flags.strict_plugin_fees = True
+	update_delivery_charges(quotation)
+	validate_frc_checkout_source(quotation)
+	validate_cart(quotation)
+	if FRC_REGULAR_PAYMENT_MODE not in get_checkout_payment_methods(quotation, strict=True):
+		refuse_payment(_("Regular payment is not available."), quotation.name)
+	if not is_frc_outlet_customer(quotation.party_name):
+		refuse_payment(_("Regular payment is not available."), quotation.name)
+	validate_reviewed_total(quotation)
+	# After commit: a deadlock retry rolls this placement back and checks the confirmed total again.
+	frappe.db.after_commit.add(partial(frappe.cache.delete_value, get_reviewed_total_key(quotation.name)))
+	return place_paid_order(
+		quotation,
+		FRC_REGULAR_PAYMENT_MODE,
+		invoice_on_place=False,
+		as_draft=not is_frc_direct_submit_enabled(),
+		validate_checkout=False,
+	)
+
+
 def invoice_cod_order(sales_order_name: str):
 	sales_order = frappe.get_doc("Sales Order", sales_order_name)
 	if (
 		sales_order.order_type != STORE_ORDER_TYPE
 		or sales_order.custom_ecommerce_payment_mode != COD_PAYMENT_MODE
+		or is_frc_regular_payment_mode(sales_order.custom_ecommerce_payment_mode)
 		or sales_order.docstatus != 1
 		or sales_order.status == "Closed"
 		# FRC invoices are raised by Finance, never automatically on delivery.

@@ -4,6 +4,20 @@ from unittest.mock import patch
 
 
 class TestFrcWarehouses(TestCase):
+	def test_juri_defaults_supply_source_warehouses_when_unset(self):
+		import frappe
+
+		from commera import frc_warehouses
+
+		names = ["Gudang Barang Jadi - JURI", "Gudang Jakarta - JURI"]
+		with (
+			patch.object(frappe, "conf", frappe._dict()),
+			patch.object(frappe, "get_cached_value", return_value="PT. JUARA ROTI INDONESIA"),
+			patch.object(frappe, "get_all", return_value=names),
+			patch.object(frc_warehouses, "get_session_frc_customer", return_value="FRC-01"),
+		):
+			self.assertEqual(frc_warehouses.get_frc_source_warehouses(), tuple(names))
+
 	def test_manual_and_auto_allocate_whole_item_demand(self):
 		from commera.frc_warehouses import (
 			SourceWarehouseError,

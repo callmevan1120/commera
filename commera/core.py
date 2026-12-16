@@ -17,7 +17,7 @@ from commera.guest import get_guest_cart_name, is_guest, validate_guest_checkout
 from commera.plugin_events import get_plugin_fieldnames
 
 COD_PAYMENT_MODE = "COD"
-# FRC portal orders keep the COD flow internally; only the label on the order differs for now.
+# FRC portal orders pay by this Mode of Payment directly; invoicing stays manual with Finance.
 FRC_REGULAR_PAYMENT_MODE = "Pembayaran Reguler"
 OTP_EXPIRY_SECONDS = 5 * 60
 DEADLOCK_ATTEMPTS = 3
@@ -25,6 +25,37 @@ DEADLOCK_ATTEMPTS = 3
 
 def is_cod(payment_mode: str | None) -> bool:
 	return (payment_mode or "").strip().casefold() == COD_PAYMENT_MODE.casefold()
+
+
+def is_frc_regular_payment_mode(payment_mode: str | None) -> bool:
+	return (payment_mode or "").strip().casefold() == FRC_REGULAR_PAYMENT_MODE.casefold()
+
+
+# Defaults for the FRC pilot site only. An explicit site_config value (even 0/"") always wins,
+# so each switch can be turned off online without a code change.
+FRC_DEFAULT_COMPANY = "PT. JUARA ROTI INDONESIA"
+FRC_SITE_DEFAULTS = {
+	"commera_catalog_only": 1,
+	"commera_frc_portal_checkout": 1,
+	"commera_frc_preview_regular_payment": 1,
+	"commera_frc_direct_submit": 1,
+	"commera_frc_checkout_autofill": 1,
+	"commera_frc_customer_group": "Outlet Franchise",
+	"commera_frc_checkout_warehouses": ["Gudang Barang Jadi - JURI", "Gudang Jakarta - JURI"],
+}
+
+
+def get_commera_site_config(key: str):
+	"""site_config value if set, else the FRC pilot default on the JURI site, else None."""
+	if (value := frappe.conf.get(key)) is not None:
+		return value
+	if key not in FRC_SITE_DEFAULTS:
+		return None
+	company = frappe.get_cached_value("Commera Settings", "Commera Settings", "company")
+	if company != FRC_DEFAULT_COMPANY:
+		return None
+	default = FRC_SITE_DEFAULTS[key]
+	return list(default) if isinstance(default, list) else default
 
 
 @contextmanager
@@ -327,7 +358,7 @@ def _resolve_existing_party_ref(user: str) -> list:
 
 def get_frc_customer_group() -> str | None:
 	# The FRC Customer Group is site configuration, never a literal in code.
-	return frappe.conf.get("commera_frc_customer_group") or None
+	return get_commera_site_config("commera_frc_customer_group") or None
 
 
 def get_session_frc_customer() -> str | None:
@@ -359,7 +390,8 @@ def get_open_cart_quotation_meta(fields: list[str] | None = None, party=None) ->
 	if party is None:
 		frc_customer = (
 			get_session_frc_customer()
-			if frappe.conf.get("commera_frc_checkout_autofill") or frappe.conf.get("commera_frc_checkout_warehouses")
+			if get_commera_site_config("commera_frc_checkout_autofill")
+			or get_commera_site_config("commera_frc_checkout_warehouses")
 			else None
 		)
 		party = frappe._dict(name=frc_customer) if frc_customer else get_party(create=False)
