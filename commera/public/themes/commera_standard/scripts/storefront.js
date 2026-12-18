@@ -47,6 +47,24 @@ function request_queue() {
 	};
 }
 
+function parse_quantity(value, fallback, max = null) {
+	const text = String(value ?? '').trim();
+	if (!/^\d+$/.test(text)) {
+		return { qty: fallback, clamped: false };
+	}
+	const parsed = Number(text);
+	if (parsed < 1) {
+		return { qty: fallback, clamped: false };
+	}
+	if (max !== null && parsed > max) {
+		return { qty: max >= 1 ? max : fallback, clamped: true };
+	}
+	if (!Number.isSafeInteger(parsed)) {
+		return { qty: fallback, clamped: false };
+	}
+	return { qty: parsed, clamped: false };
+}
+
 function typeahead() {
 	return {
 		query: '',
@@ -207,6 +225,24 @@ function product_form(product) {
 			this.qty++;
 		},
 
+		set_quantity(value, input) {
+			const { qty, clamped } = parse_quantity(
+				value,
+				this.qty,
+				this.quantity_left,
+			);
+			this.qty = qty;
+			if (clamped) {
+				this.stock_limit_variant = this.variant?.id ?? null;
+			} else if (this.stock_limit_variant === this.variant?.id) {
+				this.stock_limit_variant = null;
+			}
+			// Alpine skips re-writing :value when qty stays unchanged, so sync the DOM directly.
+			if (input) {
+				input.value = String(qty);
+			}
+		},
+
 		get price() {
 			// A variant the market does not sell has a null price, never another variant's.
 			return this.variant ? this.variant.price : product.price;
@@ -258,6 +294,9 @@ function product_form(product) {
 			this.missing_size = !this.variant;
 			if (this.missing_size) {
 				return;
+			}
+			if (this.$refs?.qty_input) {
+				this.set_quantity(this.$refs.qty_input.value, this.$refs.qty_input);
 			}
 			if (this.quantity_left !== null && this.qty > this.quantity_left) {
 				this.stock_limit_variant = this.variant.id;
@@ -1315,6 +1354,29 @@ document.addEventListener('alpine:init', () => {
 				() => commera.cart.update_lines([{ line_id: line.line_id, qty }]),
 				`quantity:${line.line_id}`,
 			);
+		},
+
+		async commit_quantity(line, value, input) {
+			if (this.busy) {
+				if (input) input.value = String(line.qty);
+				return;
+			}
+			const available = line.quantity_available;
+			const other_qty = Math.max(this.quantity_of(line.item_code) - line.qty, 0);
+			const max =
+				available == null ? null : Math.max(Math.floor(available) - other_qty, 0);
+			const { qty, clamped } = parse_quantity(value, line.qty, max);
+			if (input) input.value = String(qty);
+			if (qty === line.qty) {
+				if (clamped) this.stock_limit_line = line.line_id;
+				return;
+			}
+			await this.set_quantity(line, qty);
+			if (this.error) {
+				if (input) input.value = String(line.qty);
+				return;
+			}
+			if (clamped) this.stock_limit_line = line.line_id;
 		},
 
 		async remove(line) {

@@ -28,11 +28,11 @@
 				<p class="mt-1 text-base text-ink-gray-6 [overflow-wrap:anywhere]" x-show="line.product?.variant_title"><bdi x-text="line.product?.variant_title"></bdi></p>
 				<p class="mt-1 text-base text-ink-red-7" x-show="line.available === false">{{ unavailable_label() }}</p>
 				<p class="tabular mt-0.5 text-base text-ink-gray-6" x-show="line.qty > 1 && line.available !== false"><span x-html="$store.cart.money(line.rate)"></span> {{ _("each") | e }}</p>
-				<div class="mt-auto flex items-center justify-between pt-3">
+				<div class="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
 					<div x-show="line.available !== false" class="flex items-center">
 					<div class="flex h-10 items-center rounded-lg border border-outline-gray-3">
 						<button type="button" @click="$store.cart.set_quantity(line, line.qty - 1)" :disabled="$store.cart.busy" class="grid size-10 place-items-center rounded-lg text-ink-gray-8 disabled:text-ink-gray-4" aria-label="{{ _('Less') }}">{{ icon("minus", "size-4") }}</button>
-						<span class="tabular w-6 text-center text-md" x-text="line.qty"></span>
+						<input type="text" inputmode="numeric" pattern="[0-9]*" :value="line.qty" :disabled="$store.cart.busy" @blur="$store.cart.commit_quantity(line, $el.value, $el)" @keydown.enter.prevent="$el.blur()" @focus="$el.select()" class="tabular h-full w-16 bg-transparent text-center text-md text-ink-gray-9 disabled:text-ink-gray-4" aria-label="{{ _('Quantity') }}">
 						<button type="button" @click="$store.cart.add_one(line)" :disabled="$store.cart.busy" class="grid size-10 place-items-center rounded-lg text-ink-gray-8 disabled:text-ink-gray-4" aria-label="{{ _('More') }}">{{ icon("plus", "size-4") }}</button>
 					</div>
 					{{ spinner("$store.cart.busy === 'quantity:' + line.line_id", "size-4 text-ink-gray-6") }}

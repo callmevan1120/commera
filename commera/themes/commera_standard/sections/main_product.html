@@ -81,7 +81,7 @@
 				{% if section.settings.show_quantity %}
 				<div class="flex h-12 items-center rounded-lg border border-outline-gray-3">
 					<button type="button" @click="qty = Math.max(qty - 1, 1)" :disabled="qty <= 1" class="grid size-11 place-items-center rounded-lg text-ink-gray-8 disabled:text-ink-gray-4" aria-label="{{ _('Less') }}">{{ icon("minus", "size-4") }}</button>
-					<span class="tabular w-6 text-center text-md" x-text="qty">1</span>
+					<input type="text" inputmode="numeric" pattern="[0-9]*" x-ref="qty_input" value="1" :value="qty" @blur="set_quantity($el.value, $el)" @keydown.enter.prevent="$el.blur()" @focus="$el.select()" class="tabular h-full w-16 bg-transparent text-center text-md text-ink-gray-9" aria-label="{{ _('Quantity') }}">
 					<button type="button" @click="add_one()" class="grid size-11 place-items-center rounded-lg text-ink-gray-8" aria-label="{{ _('More') }}">{{ icon("plus", "size-4") }}</button>
 				</div>
 				{% endif %}
