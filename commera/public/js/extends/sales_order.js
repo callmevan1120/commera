@@ -1,7 +1,7 @@
 frappe.ui.form.on('Sales Order', {
 	async refresh(frm) {
 		// Remove existing button to avoid duplication
-		frm.clear_custom_buttons();
+		frm.remove_custom_button(__('Refund'));
 		if (frm.doc.docstatus === 0) {
 			return;
 		}
