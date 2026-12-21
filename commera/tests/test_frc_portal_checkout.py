@@ -150,3 +150,30 @@ class TestFrcPortalCheckout(TestCase):
 			self.assertEqual(get_frc_defaults("FRC-01", addresses)["shipping_address_id"], "Last used")
 			db.get_value.return_value = "Disabled or unlinked"
 			self.assertEqual(get_frc_defaults("FRC-01", addresses)["shipping_address_id"], "Master")
+
+	def test_save_cart_quotation_stamps_shopper_owner_and_skips_guest_or_admin(self):
+		from contextlib import nullcontext
+
+		def run_save(session_user, guest_key=None):
+			quotation = Mock(custom_guest_cart_key=guest_key, contact_email=session_user, flags=frappe._dict())
+			quotation.is_new.return_value = False
+			quotation.save.return_value = quotation
+			with (
+				patch.object(frappe, "session", frappe._dict(user=session_user)),
+				patch.object(payments, "system_user_session", return_value=nullcontext()),
+				patch.object(payments, "skip_auto_item_price", return_value=nullcontext()),
+			):
+				payments.save_cart_quotation(quotation)
+			return quotation
+
+		frc_quotation = run_save("outlet@example.test")
+		frc_quotation.db_set.assert_called_once_with(
+			{"owner": "outlet@example.test", "modified_by": "outlet@example.test"},
+			update_modified=False,
+		)
+
+		guest_quotation = run_save("Guest", guest_key="guest-key-1")
+		guest_quotation.db_set.assert_not_called()
+
+		admin_quotation = run_save("Administrator")
+		admin_quotation.db_set.assert_not_called()

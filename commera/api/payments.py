@@ -681,17 +681,20 @@ def save_cart_quotation(quotation):
 	account_perm_check calls frappe.has_permission("Account") directly - no ignore_permissions reaches it."""
 	if quotation.is_new():
 		telemetry.capture("checkout_started")
+	shopper = get_order_shopper(quotation)
 	with system_user_session(), skip_auto_item_price():
 		quotation.flags.ignore_permissions = True
-		return quotation.save()
+		saved = quotation.save()
+	stamp_order_owner(saved, shopper)
+	return saved
 
 
-def stamp_order_owner(sales_order, shopper: str) -> None:
-	"""Hand the order back to the shopper who bought it: insert() runs as Administrator (see
+def stamp_order_owner(doc, shopper: str | None) -> None:
+	"""Hand a cart/order back to the shopper who placed it: writes run as Administrator (see
 	system_user_session), and every post-purchase screen gates on owner == frappe.session.user."""
-	if not shopper:
+	if not shopper or shopper == "Administrator":
 		return
-	sales_order.db_set({"owner": shopper, "modified_by": shopper}, update_modified=False)
+	doc.db_set({"owner": shopper, "modified_by": shopper}, update_modified=False)
 
 
 def get_order_shopper(quotation) -> str | None:
@@ -776,6 +779,7 @@ def place_paid_order(
 			create_sales_invoice(sales_order, payment_mode, flt(gateway_amount), gateway_reference)
 
 	# Outside the switch: log_purchase stamps frappe.session.user, so Administrator would own every purchase.
+	stamp_order_owner(quotation, shopper)
 	stamp_order_owner(sales_order, shopper)
 	clear_ordered_cart(quotation, shopper)
 	log_purchase(sales_order)
@@ -1470,6 +1474,7 @@ def place_cod_order(quotation_name: str):
 			sales_order.submit()
 
 	# COD orders count as purchases on placement.
+	stamp_order_owner(quotation, shopper)
 	stamp_order_owner(sales_order, shopper)
 	clear_ordered_cart(quotation, shopper)
 	log_purchase(sales_order)
