@@ -5,6 +5,7 @@ from frappe.utils.data import cint, cstr
 
 from commera import localization
 from commera.branding import get_brand_assets
+from commera.core import get_commera_site_config
 from commera.commera_ecommerce.doctype.shop_web_page.shop_web_page import (
 	get_page_by_route,
 	get_translated_page,
@@ -126,6 +127,16 @@ def get_country_options(rows: list[dict]) -> list[Country]:
 
 
 def get_main_menu_items() -> list[MenuItem]:
+	if cint(get_commera_site_config("commera_frc_portal_checkout")):
+		return [
+			{
+				"title": _("All products"),
+				"type": "all",
+				"target": None,
+				"url": localization.url("/products"),
+				"items": [],
+			}
+		]
 	return [get_menu_item(node) for node in get_storefront_menu() if node.get("visible", 1)]
 
 

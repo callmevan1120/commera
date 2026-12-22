@@ -23,6 +23,7 @@ def get_context(context):
 	}
 	context.breadcrumb_links = [
 		{"label": _("Home"), "url": url("/")},
+		{"label": _("All products"), "url": url("/products")},
 		*(
 			[
 				{

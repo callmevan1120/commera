@@ -492,3 +492,26 @@ class TestFrcPortalCheckout(TestCase):
 			True,
 		)
 		self.assertEqual(cart_line["uom"], "Pack")
+
+	def test_frc_main_menu_points_directly_to_all_products(self):
+		from commera.sdk import shop as shop_sdk
+
+		with (
+			patch.object(shop_sdk, "get_commera_site_config", return_value=1),
+			patch.object(shop_sdk.localization, "url", return_value="/products"),
+			patch.object(shop_sdk, "get_storefront_menu") as get_storefront_menu,
+		):
+			items = shop_sdk.get_main_menu_items()
+
+		self.assertEqual(
+			items,
+			[{"title": "All products", "type": "all", "target": None, "url": "/products", "items": []}],
+		)
+		get_storefront_menu.assert_not_called()
+
+		with (
+			patch.object(shop_sdk, "get_commera_site_config", return_value=None),
+			patch.object(shop_sdk, "get_storefront_menu", return_value=[]) as get_storefront_menu,
+		):
+			self.assertEqual(shop_sdk.get_main_menu_items(), [])
+		get_storefront_menu.assert_called_once()
