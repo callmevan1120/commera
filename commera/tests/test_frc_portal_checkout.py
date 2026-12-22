@@ -177,3 +177,110 @@ class TestFrcPortalCheckout(TestCase):
 
 		admin_quotation = run_save("Administrator")
 		admin_quotation.db_set.assert_not_called()
+
+	def test_frc_regular_order_can_be_cancelled_without_refund(self):
+		from contextlib import nullcontext
+
+		from commera.api import orders
+
+		order_doc = Mock(
+			name="SO-FRC-001",
+			docstatus=1,
+			status="To Deliver and Bill",
+			custom_ecommerce_payment_mode="Pembayaran Reguler",
+			flags=frappe._dict(),
+		)
+		order_doc.name = "SO-FRC-001"
+		with (
+			patch.object(orders.frappe, "get_doc", return_value=order_doc),
+			patch.object(orders.frappe, "db", Mock(get_value=Mock(return_value=None))),
+			patch.object(orders, "is_shoppers_order", return_value=True),
+			patch.object(orders, "get_order_payments", return_value=[]),
+			patch.object(orders, "get_refund_plan") as get_refund_plan,
+			patch.object(orders, "cancel_order_invoices") as cancel_invoices,
+			patch.object(orders, "system_user_session", return_value=nullcontext()),
+			patch.object(orders, "update_sales_order_ecommerce_status") as update_status,
+		):
+			orders.cancel_order("SO-FRC-001")
+
+		get_refund_plan.assert_not_called()
+		cancel_invoices.assert_not_called()
+		order_doc.cancel.assert_called_once_with()
+		update_status.assert_called_once_with("SO-FRC-001")
+
+	def test_frc_regular_order_with_invoice_or_payment_cannot_be_cancelled_from_portal(self):
+		from commera.api import orders
+
+		order_doc = Mock(
+			docstatus=1,
+			status="To Deliver",
+			custom_ecommerce_payment_mode="Pembayaran Reguler",
+		)
+		order_doc.name = "SO-FRC-002"
+
+		def db_get_value(doctype, *args, **kwargs):
+			return "SII-001" if doctype == "Sales Invoice Item" else None
+
+		with (
+			patch.object(orders.frappe, "db", Mock(get_value=Mock(side_effect=db_get_value))),
+			patch.object(orders, "is_shoppers_order", return_value=True),
+			patch.object(orders, "get_order_payments", return_value=[]),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "invoiced or paid"):
+				orders.validate_can_cancel(order_doc)
+
+		def db_get_payment_ref(doctype, *args, **kwargs):
+			return "PER-001" if doctype == "Payment Entry Reference" else None
+
+		with (
+			patch.object(orders.frappe, "db", Mock(get_value=Mock(side_effect=db_get_payment_ref))),
+			patch.object(orders, "is_shoppers_order", return_value=True),
+			patch.object(orders, "get_order_payments", return_value=[]),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "invoiced or paid"):
+				orders.validate_can_cancel(order_doc)
+
+		with (
+			patch.object(orders.frappe, "db", Mock(get_value=Mock(return_value=None))),
+			patch.object(orders, "is_shoppers_order", return_value=True),
+			patch.object(orders, "get_order_payments", return_value=[frappe._dict(name="PE-001")]),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "invoiced or paid"):
+				orders.validate_can_cancel(order_doc)
+
+		for blocked_status in ("On Hold", "Closed"):
+			held_doc = Mock(
+				docstatus=1,
+				status=blocked_status,
+				custom_ecommerce_payment_mode="Pembayaran Reguler",
+			)
+			with self.assertRaisesRegex(frappe.ValidationError, "current status"):
+				orders.validate_can_cancel(held_doc)
+
+	def test_prepaid_gateway_order_still_requires_refund_plan_on_cancel(self):
+		from contextlib import nullcontext
+
+		from commera.api import orders
+
+		order_doc = Mock(
+			docstatus=1,
+			status="To Deliver and Bill",
+			custom_ecommerce_payment_mode="Midtrans",
+			flags=frappe._dict(),
+		)
+		order_doc.name = "SO-PREPAID-001"
+		payment_entry = Mock()
+		with (
+			patch.object(orders.frappe, "get_doc", return_value=order_doc),
+			patch.object(orders.frappe, "db", Mock(get_value=Mock(return_value=None))),
+			patch.object(orders, "is_shoppers_order", return_value=True),
+			patch.object(orders, "get_refund_plan", return_value=(payment_entry, 50000.0)) as get_refund_plan,
+			patch.object(orders, "cancel_order_invoices", return_value=[]),
+			patch.object(orders, "system_user_session", return_value=nullcontext()),
+			patch.object(orders, "update_sales_order_ecommerce_status"),
+			patch.object(orders, "submit_refund_payment_entry") as submit_refund,
+		):
+			orders.cancel_order("SO-PREPAID-001")
+
+		get_refund_plan.assert_called_once_with("SO-PREPAID-001")
+		submit_refund.assert_called_once_with("SO-PREPAID-001", payment_entry, 50000.0)

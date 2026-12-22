@@ -6,6 +6,7 @@ from frappe.utils import flt
 from commera import telemetry
 from commera.api.payments import system_user_session
 from commera.api.shipping import get_charge_amount
+from commera.core import is_cod, is_frc_regular_payment_mode
 from commera.order_access import is_shoppers_order
 from commera.plugin_events import fire_order_refunded
 from commera.utils import update_sales_order_ecommerce_status, validate_document_access
@@ -19,10 +20,11 @@ def cancel_order(order_id: str):
 	cancelling = False
 	try:
 		refund = None
-		if order_doc.custom_ecommerce_payment_mode != "COD":
+		is_regular = is_frc_regular_payment_mode(order_doc.custom_ecommerce_payment_mode)
+		if not is_cod(order_doc.custom_ecommerce_payment_mode) and not is_regular:
 			refund = get_refund_plan(order_id)
 
-		if cancel_order_invoices(order_id):
+		if not is_regular and cancel_order_invoices(order_id):
 			order_doc.reload()
 
 		order_doc.flags.ignore_permissions = True
@@ -173,6 +175,9 @@ def validate_can_cancel(order_doc):
 	if order_doc.status == "Completed":
 		frappe.throw(_("Order already delivered!"))
 
+	if order_doc.status in ("On Hold", "Closed"):
+		frappe.throw(_("This order cannot be cancelled in its current status."))
+
 	# Locking reads: under REPEATABLE READ a plain read can miss one committed while the order lock waited.
 	live = {"against_sales_order": order_doc.name, "docstatus": ["<", 2]}
 	if frappe.db.get_value("Delivery Note Item", live, "name", for_update=True):
@@ -186,6 +191,20 @@ def validate_can_cancel(order_doc):
 
 	if not is_shoppers_order(order_doc):
 		frappe.throw(_("Action not allowed"))
+
+	# FRC Pembayaran Reguler is billed manually by Finance; never cancel an invoiced or paid order from the portal.
+	if is_frc_regular_payment_mode(order_doc.custom_ecommerce_payment_mode):
+		has_invoice = frappe.db.get_value(
+			"Sales Invoice Item", {"sales_order": order_doc.name, "docstatus": ["<", 2]}, "name", for_update=True
+		)
+		has_payment = frappe.db.get_value(
+			"Payment Entry Reference",
+			{"reference_doctype": "Sales Order", "reference_name": order_doc.name, "docstatus": ["<", 2]},
+			"name",
+			for_update=True,
+		) or get_order_payments(order_doc.name)
+		if has_invoice or has_payment:
+			frappe.throw(_("This order has already been invoiced or paid."))
 
 
 def get_order_payments(order_id: str | int) -> list:
