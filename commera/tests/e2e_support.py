@@ -2,8 +2,8 @@ import os
 from unittest.mock import patch
 
 import frappe
-from bwh_payments_core.connectors.razorpay.gateway import RazorpayGateway
-from bwh_payments_core.connectors.razorpay.stub import StubRazorpayClient
+from commera.bwh_payments_core.connectors.razorpay.gateway import RazorpayGateway
+from commera.bwh_payments_core.connectors.razorpay.stub import StubRazorpayClient
 from frappe.installer import update_site_config
 from frappe.utils.password import update_password
 

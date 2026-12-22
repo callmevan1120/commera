@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
-from bwh_payments_core.connectors.telr.gateway import TelrGateway
+from commera.bwh_payments_core.connectors.telr.gateway import TelrGateway
 from frappe.model.document import Document
 
 

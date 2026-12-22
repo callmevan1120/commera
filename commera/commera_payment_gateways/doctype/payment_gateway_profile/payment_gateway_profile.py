@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
-from bwh_payments_core.contract import PaymentGatewayBase
+from commera.bwh_payments_core.contract import PaymentGatewayBase
 from frappe import _
 from frappe.model.document import Document
 

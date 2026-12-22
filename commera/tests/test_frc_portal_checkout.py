@@ -515,3 +515,26 @@ class TestFrcPortalCheckout(TestCase):
 		):
 			self.assertEqual(shop_sdk.get_main_menu_items(), [])
 		get_storefront_menu.assert_called_once()
+
+	def test_vendored_bwh_payments_core_supports_stripe_v10_and_v12(self):
+		import tomllib
+		from pathlib import Path
+
+		from commera.bwh_payments_core.connectors.stripe import live as stripe_live
+
+		pyproject = tomllib.loads((Path(stripe_live.__file__).parents[4] / "pyproject.toml").read_text())
+		deps = pyproject["project"]["dependencies"]
+		self.assertFalse(any(dep.startswith("bwh-payments-core") for dep in deps))
+		self.assertIn("stripe>=10.12,<16", deps)
+		self.assertIn("pydantic>=2,<3", deps)
+
+		# Stripe SDK 10 exposes `.checkout` / `.refunds` directly on StripeClient (no `.v1`).
+		sdk10_client = Mock(spec=["checkout", "refunds"])
+		with patch.object(stripe_live.stripe, "StripeClient", return_value=sdk10_client):
+			self.assertIs(stripe_live.LiveStripeClient("sk_test_10").api, sdk10_client)
+
+		# Stripe SDK 12+ namespaces resources under `.v1`.
+		sdk12_v1 = Mock(spec=["checkout", "refunds"])
+		sdk12_client = Mock(spec=["v1"], v1=sdk12_v1)
+		with patch.object(stripe_live.stripe, "StripeClient", return_value=sdk12_client):
+			self.assertIs(stripe_live.LiveStripeClient("sk_test_12").api, sdk12_v1)

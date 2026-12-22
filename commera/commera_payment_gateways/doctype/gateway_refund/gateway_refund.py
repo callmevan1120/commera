@@ -1,7 +1,7 @@
 # Copyright (c) 2026, company@bwhstudios.com and contributors
 # For license information, please see license.txt
 
-from bwh_payments_core.engine.refund import GatewayRefundMixin
+from commera.bwh_payments_core.engine.refund import GatewayRefundMixin
 from frappe.model.document import Document
 
 

@@ -1,5 +1,5 @@
 import frappe
-from bwh_payments_core.currency import get_minor_unit_exponent
+from commera.bwh_payments_core.currency import get_minor_unit_exponent
 from frappe.utils.data import flt
 
 PAYMENT_REQUEST = "Gateway Payment Request"

@@ -1,10 +1,10 @@
 # Copyright (c) 2026, company@bwhstudios.com and Contributors
 
 import frappe
-from bwh_payments_core import testing
-from bwh_payments_core.connectors.razorpay.stub import StubRazorpayClient
-from bwh_payments_core.connectors.stripe.stub import StubStripeClient
-from bwh_payments_core.engine.payment_request import refund_on_payment_entry
+from commera.bwh_payments_core import testing
+from commera.bwh_payments_core.connectors.razorpay.stub import StubRazorpayClient
+from commera.bwh_payments_core.connectors.stripe.stub import StubStripeClient
+from commera.bwh_payments_core.engine.payment_request import refund_on_payment_entry
 from frappe.tests import IntegrationTestCase
 from frappe.utils.data import flt
 

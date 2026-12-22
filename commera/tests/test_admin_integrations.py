@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 import frappe
-from bwh_payments_core.contract import PaymentGatewayBase
+from commera.bwh_payments_core.contract import PaymentGatewayBase
 from frappe.model.base_document import get_controller
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_url

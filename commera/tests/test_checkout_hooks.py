@@ -3,8 +3,8 @@
 from unittest.mock import Mock, patch
 
 import frappe
-from bwh_payments_core.connectors.stripe.stub import StubStripeClient
-from bwh_payments_core.currency import to_minor_units
+from commera.bwh_payments_core.connectors.stripe.stub import StubStripeClient
+from commera.bwh_payments_core.currency import to_minor_units
 from frappe.deferred_insert import queue_prefix
 from frappe.tests import IntegrationTestCase
 

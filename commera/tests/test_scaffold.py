@@ -8,10 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import bwh_payments_core.connectors
 import click
 import frappe
-from bwh_payments_core.contract import PaymentGatewayBase
 from frappe.model.document import Document
 from frappe.modules.import_file import import_file_by_path
 from frappe.tests import IntegrationTestCase, UnitTestCase
@@ -19,6 +17,8 @@ from frappe.utils import get_url
 from frappe.utils.boilerplate import _create_app_boilerplate
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
+
+from commera.bwh_payments_core.contract import PaymentGatewayBase
 
 from commera.commands import get_current_app_scaffold
 from commera.localization import get_localization
@@ -793,6 +793,10 @@ class TestPaymentGatewayScaffold(UnitTestCase):
 		self.assertIn("from frappe import _\n\nfrom bwh_payments_core", gateway)
 
 	def test_the_generated_library_test_passes(self):
+		try:
+			import bwh_payments_core.connectors
+		except ModuleNotFoundError:
+			self.skipTest("standalone bwh_payments_core package is not installed")
 		root = self.add_library()
 		self.get_scaffold(root).add_payment_gateway("Tamara")
 		connectors = str(root / "bwh_payments_core" / "connectors")

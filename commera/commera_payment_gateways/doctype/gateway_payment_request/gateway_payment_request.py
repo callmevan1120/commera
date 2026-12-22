@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
-from bwh_payments_core.engine.payment_request import WEBHOOK_WRITABLE_STATUSES, GatewayPaymentRequestMixin
+from commera.bwh_payments_core.engine.payment_request import WEBHOOK_WRITABLE_STATUSES, GatewayPaymentRequestMixin
 from frappe.model.document import Document
 
 RETURN_ENDPOINT = "/api/method/commera.payment_gateways.api.return_from_gateway"

@@ -4,7 +4,7 @@ import importlib
 from unittest.mock import Mock, patch
 
 import frappe
-from bwh_payments_core.connectors.stripe.stub import StubStripeClient
+from commera.bwh_payments_core.connectors.stripe.stub import StubStripeClient
 from frappe.tests import IntegrationTestCase
 from frappe.translate import print_language
 from frappe.utils import add_to_date, get_year_ending, get_year_start, getdate, now_datetime

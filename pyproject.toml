@@ -9,7 +9,9 @@ readme = "README.md"
 dynamic = ["version"]
 dependencies = [
     # "frappe~=15.0.0" # Installed and managed by bench.
-    "bwh-payments-core>=0.1.1,<0.2",
+    # bwh_payments_core is vendored under commera.bwh_payments_core so stripe~=10.12.0 from frappe/payments resolves cleanly on uv/Frappe Cloud v2.
+    "pydantic>=2,<3",
+    "stripe>=10.12,<16",
 ]
 
 [tool.bench.frappe-dependencies]
