@@ -286,3 +286,61 @@ test('add_to_cart commits a typed quantity before posting', async () => {
 	assert.deepEqual(structuredClone(added), [[{ item_code: 'ITEM-1', qty: 15 }]]);
 	assert.equal(form.qty, 15);
 });
+
+test('order_detail.reorder replaces cart, stores skipped items, and opens /cart', async () => {
+	const { context, cart, components } = load_starter();
+	const storage = new Map();
+	const assigned = [];
+	context.sessionStorage = {
+		getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+		setItem: (key, value) => storage.set(key, String(value)),
+		removeItem: (key) => storage.delete(key),
+	};
+	context.location = { assign: (href) => assigned.push(href) };
+	context.commera = {
+		url: (path) => path,
+		cart: { get: async () => ({ lines: [], total_quantity: 0 }) },
+		orders: {
+			reorder: async (order_name) => {
+				assert.equal(order_name, 'SO-FRC-010');
+				return {
+					cart: { lines: [{ line_id: 'l-1', qty: 2 }], total_quantity: 2 },
+					skipped_items: ['Item Lama'],
+				};
+			},
+		},
+	};
+
+	const detail = components.order_detail({
+		name: 'SO-FRC-010',
+		key: null,
+		is_owner: true,
+		is_cancelled: true,
+	});
+	await detail.reorder();
+
+	assert.deepEqual(assigned, ['/cart']);
+	await cart.init();
+	assert.deepEqual(structuredClone(cart.skipped_items), ['Item Lama']);
+	assert.equal(storage.has('commera:reorder_skipped'), false);
+});
+
+test('product_form exposes active variant unit and falls back to product unit', () => {
+	const { context, components } = load_starter();
+	context.commera = {
+		product: { select_variant: (product) => product.variants[0] },
+	};
+	const withVariantUnit = components.product_form({
+		...product_with_stock(10),
+		unit: 'Pcs',
+		variants: [{ id: 'ITEM-1', size: 'Standard', price: 100, unit: 'Pack', available: true, quantity_available: 10 }],
+	});
+	assert.equal(withVariantUnit.unit, 'Pack');
+
+	const withFallbackUnit = components.product_form({
+		...product_with_stock(10),
+		unit: 'kg',
+		variants: [{ id: 'ITEM-1', size: 'Standard', price: 100, unit: null, available: true, quantity_available: 10 }],
+	});
+	assert.equal(withFallbackUnit.unit, 'kg');
+});

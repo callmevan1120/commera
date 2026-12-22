@@ -359,13 +359,13 @@ def get_sales_uom(item):
 
 
 def get_sales_units(item_codes: list[str]) -> dict[str, str]:
-	"""The sales UOM of each item sold in a UOM other than its stock UOM: what one unit of its price buys."""
-	if not item_codes or not has_non_stock_sales_uom():
+	"""The sales UOM of each item (falling back to stock UOM): what one unit of its price buys."""
+	if not item_codes:
 		return {}
 	rows = frappe.get_all(
 		"Item", filters={"name": ["in", list(item_codes)]}, fields=["name", "sales_uom", "stock_uom"]
 	)
-	return {row.name: row.sales_uom for row in rows if row.sales_uom and row.sales_uom != row.stock_uom}
+	return {row.name: (row.sales_uom or row.stock_uom) for row in rows if row.sales_uom or row.stock_uom}
 
 
 def get_todays_price_rows(item_codes: list[str], price_lists: list[str]) -> list[dict]:

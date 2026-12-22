@@ -2,7 +2,7 @@
 {% from "components/account_shell.html" import account_shell with context %}
 {% from "components/macros/order_status.html" import order_status %}
 {% from "components/macros/image.html" import image with context %}
-{% from "components/macros/icons.html" import icon, spinner %}
+{% from "components/macros/icons.html" import spinner %}
 {% from "components/macros/form.html" import select %}
 {% set order_key = frappe.form_dict.key or None %}
 {% set order = commera.account.get_order(frappe.form_dict.order_id, order_key) %}
@@ -16,23 +16,29 @@
 {%- endmacro %}
 
 {% block body %}
-{% call account_shell("orders", '<span class="max-sm:block max-sm:text-4xl max-sm:leading-tight max-sm:tracking-tight">' ~ _("Order") ~ ' <bdi class="whitespace-nowrap">' ~ (order.name | e) ~ "</bdi></span>", show_nav=is_owner) %}
-<div x-data='order_detail({{ detail_config | tojson }})' class="flex max-w-3xl flex-col gap-10">
-	<div class="flex flex-wrap items-center justify-between gap-4">
-		<div class="flex flex-wrap items-center gap-3">
-			{{ order_status(order.stage) }}
-			<p class="text-p-md text-ink-gray-6">{{ _("Placed on {0}").format("<bdi>" ~ commera.format.date(order.placed_on) ~ "</bdi>") }}</p>
-		</div>
-		{% if is_owner %}
-		<div class="flex flex-wrap gap-2">
-			<a x-cloak x-show="invoice_url" :href="invoice_url" target="_blank" rel="noopener" class="button-secondary button-small">{{ _("Download invoice") }}</a>
-			<button type="button" x-cloak x-show="returns.can_return && returnable_codes.length" @click="show_return = !show_return; confirm_cancel = false" class="button-secondary button-small">{{ _("Return items") }}</button>
-			{% if can_cancel %}
-			<button type="button" @click="confirm_cancel = true; show_return = false" class="button-secondary button-small text-ink-red-7">{{ _("Cancel order") }}</button>
+{% call account_shell("orders", "", show_nav=is_owner, back_link=(_("Back to orders"), url("/account/orders")) if is_owner else None) %}
+<div x-data='order_detail({{ detail_config | tojson }})' class="flex flex-col gap-8 rounded-2xl border border-outline-gray-2 p-5 sm:p-8">
+	<div class="flex flex-wrap items-start justify-between gap-4 border-b border-outline-gray-1 pb-6">
+			<div class="min-w-0">
+				<h1 class="text-4xl leading-tight font-medium tracking-tight text-ink-gray-9 [overflow-wrap:anywhere] sm:text-6xl">{{ _("Order") }} <bdi class="whitespace-nowrap">{{ order.name | e }}</bdi></h1>
+				<div class="mt-2.5 flex flex-wrap items-center gap-3">
+					{{ order_status(order.stage) }}
+					<p class="text-p-md text-ink-gray-6">{{ _("Placed on {0}").format("<bdi>" ~ commera.format.date(order.placed_on) ~ "</bdi>") }}</p>
+				</div>
+			</div>
+			{% if is_owner %}
+			<div class="flex flex-wrap gap-2">
+				{% if order.is_cancelled %}
+				<button type="button" @click="reorder()" :disabled="busy" :aria-busy="busy === 'reorder'" class="button-secondary button-small relative">{{ _("Order again") }}{{ spinner("busy === 'reorder'", "size-4 text-ink-gray-8") }}</button>
+				{% endif %}
+				<a x-cloak x-show="invoice_url" :href="invoice_url" target="_blank" rel="noopener" class="button-secondary button-small">{{ _("Download invoice") }}</a>
+				<button type="button" x-cloak x-show="returns.can_return && returnable_codes.length" @click="show_return = !show_return; confirm_cancel = false" class="button-secondary button-small">{{ _("Return items") }}</button>
+				{% if can_cancel %}
+				<button type="button" @click="confirm_cancel = true; show_return = false" class="button-secondary button-small text-ink-red-7">{{ _("Cancel order") }}</button>
+				{% endif %}
+			</div>
 			{% endif %}
 		</div>
-		{% endif %}
-	</div>
 
 	<p x-cloak x-show="error" x-text="error" class="text-base text-ink-red-7" role="alert"></p>
 
@@ -86,7 +92,8 @@
 						<p class="tabular whitespace-nowrap text-md text-ink-gray-9"><bdi>{{ commera.format.money_html(line.amount, order.currency) }}</bdi></p>
 					</div>
 					{% if line.size %}<p class="mt-1 text-base text-ink-gray-6 [overflow-wrap:anywhere]">{{ _("Size") }} <bdi>{{ line.size }}</bdi></p>{% endif %}
-					<p class="tabular mt-0.5 text-base text-ink-gray-6"><bdi class="whitespace-nowrap">{{ line.qty | int }} × {{ commera.format.money_html(line.rate, order.currency) }}</bdi></p>
+					{% set qty_text = line.qty | int if line.qty == (line.qty | int) else line.qty %}
+					<p class="tabular mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-ink-gray-6"><span class="inline-flex items-center whitespace-nowrap rounded-md bg-surface-gray-2 px-2 py-0.5 text-sm font-semibold text-ink-gray-9"><bdi>{{ qty_text }}{% if line.uom %} {{ _(line.uom) | e }}{% endif %}</bdi></span><bdi class="whitespace-nowrap">× {{ commera.format.money_html(line.rate, order.currency) }}</bdi></p>
 				</div>
 			</li>
 			{% endfor %}
@@ -121,7 +128,7 @@
 	</section>
 
 	{% if order.access != "limited" %}
-	<section class="flex flex-col gap-8">
+	<section class="grid grid-cols-1 gap-8 sm:grid-cols-2">
 		<div>
 			<h2 class="text-3xl">{{ _("Delivery address") }}</h2>
 			{% if address %}
@@ -140,10 +147,6 @@
 			<p class="mt-3 text-p-md text-ink-gray-7">{% if order.payment_mode == "Pembayaran Reguler" %}{{ _("Pembayaran Reguler") }}{% elif order.payment_mode == "COD" %}{{ _("Cash on delivery") }}{% elif order.is_paid %}{{ _("Paid") }}{% else %}{{ _("Payment pending") }}{% endif %}</p>
 		</div>
 	</section>
-	{% endif %}
-
-	{% if is_owner %}
-	<a href="{{ url('/account/orders') | e }}" class="-ms-1 inline-flex min-h-10 items-center gap-1 self-start px-1 text-md text-ink-gray-8 link hover:text-ink-gray-9">{{ icon("left", "size-4 rtl:rotate-180") }}{{ _("Back to orders") }}</a>
 	{% endif %}
 </div>
 {% endcall %}

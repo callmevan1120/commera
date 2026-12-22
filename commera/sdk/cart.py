@@ -48,6 +48,7 @@ def get_cart() -> Cart | None:
 				"item_code": row.item_code,
 				"title": products.get_title(row.item_code, row.item_name),
 				"qty": flt(row.qty),
+				"uom": row.get("uom") or row.get("stock_uom"),
 				"rate": flt(row.rate),
 				"amount": flt(row.amount),
 				"discount": flt(row.custom_code_discount) * flt(row.qty),

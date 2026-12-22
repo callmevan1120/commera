@@ -371,6 +371,7 @@ def get_priced_line(row, item, available: bool) -> dict:
 		"item_code": row.item_code,
 		"title": item.item_name,
 		"qty": cint(row.qty),
+		"uom": item.get("uom") or item.get("stock_uom"),
 		"selected": bool(cint(row.selected)),
 		"attributes": parse_attributes(row.attributes),
 		"price": flt(item.price_list_rate),

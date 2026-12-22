@@ -97,6 +97,7 @@ def get_order_result(
 				"title": products.get_order_title(line.item_code, line.item_name),
 				"size": line.size,
 				"qty": flt(line.qty),
+				"uom": line.get("uom") or line.get("stock_uom"),
 				"delivered_qty": flt(line.delivered_qty),
 				"rate": flt(line.rate),
 				"amount": flt(line.amount),

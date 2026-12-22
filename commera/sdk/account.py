@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import DocType
 from frappe.query_builder.functions import Count
-from frappe.utils.data import cint, cstr
+from frappe.utils.data import cint, cstr, flt
 from pypika import Order
 
 from commera.api.order_link import email_order_link
@@ -14,8 +14,11 @@ from commera.api.payments import add_customer_address
 from commera.api.shipping import read_order_tracking
 from commera.api.signup import validate_user_names
 from commera.api.users import delete_user_address
+from commera.commera_ecommerce.doctype.commera_cart.commera_cart import get_session_cart
 from commera.core import get_address_docs, get_party, is_shoppers_address
+from commera.frc_warehouses import get_shopper_stocks
 from commera.guest import is_guest
+from commera.localization.market_prices import MarketPrices
 from commera.order_access import (
 	FULL_ACCESS,
 	LIMITED_ACCESS,
@@ -23,7 +26,8 @@ from commera.order_access import (
 	get_order_access,
 	get_shopper_order_condition,
 )
-from commera.plugin_events import get_plugin_fieldnames, validate_plugin_fieldnames
+from commera.plugin_events import get_listed_items, get_plugin_fieldnames, validate_plugin_fieldnames
+from commera.sdk import cart as cart_sdk
 from commera.sdk.orders import read_order_results
 from commera.sdk.types import (
 	CustomerAddress,
@@ -46,6 +50,7 @@ __all__ = [
 	"get_return_options",
 	"list_addresses",
 	"list_orders",
+	"reorder_order",
 	"request_return",
 	"save_address",
 	"send_order_link",
@@ -192,6 +197,59 @@ def get_own_order(name: str) -> str:
 def cancel_order(name: str) -> ShopperOrderDetail:
 	cancel_sales_order(get_own_order(name))
 	return get_order(name)
+
+
+def reorder_order(name: str) -> dict:
+	"""Replace the shopper's cart with the still-available items from an earlier order."""
+	order_name = get_own_order(name)
+	rows = frappe.get_all(
+		"Sales Order Item",
+		filters={"parent": order_name},
+		fields=["item_code", "item_name", "qty", "custom_line_attributes"],
+		order_by="idx asc",
+	)
+	lines, skipped_items = build_reorder_lines(rows)
+	if not lines:
+		frappe.throw(_("None of the items in this order are currently available to order."))
+
+	existing = get_session_cart(for_update=False)
+	revision = cint(existing.revision) if existing else None
+	return {"cart": cart_sdk.set_lines(lines, revision), "skipped_items": skipped_items}
+
+
+def build_reorder_lines(rows) -> tuple[list[dict], list[str]]:
+	item_codes = list({cstr(row.item_code) for row in rows if row.item_code})
+	listed = get_listed_items(item_codes, sellable_only=True) if item_codes else set()
+	unavailable = MarketPrices.current().get_unavailable(list(listed)) if listed else set()
+	sellable = listed - unavailable
+
+	warehouse = frappe.get_cached_value("Commera Settings", "Commera Settings", "ecommerce_warehouse")
+	stocks = get_shopper_stocks(list(sellable), warehouse) if sellable else {}
+	remaining = {
+		code: None if stocks.get(code, {}).get("unlimited") else max(int(flt(stocks.get(code, {}).get("stock_qty"))), 0)
+		for code in sellable
+	}
+
+	lines = []
+	skipped_items = []
+	seen_skipped = set()
+	for row in rows:
+		code = cstr(row.item_code)
+		qty = cint(row.qty)
+		if not code or qty <= 0:
+			continue
+		if code not in sellable or (remaining[code] is not None and remaining[code] <= 0):
+			if code not in seen_skipped:
+				seen_skipped.add(code)
+				skipped_items.append(cstr(row.item_name) or code)
+			continue
+		if remaining[code] is not None:
+			qty = min(qty, remaining[code])
+			remaining[code] -= qty
+		attrs = frappe.parse_json(row.custom_line_attributes) if row.custom_line_attributes else None
+		lines.append({"item_code": code, "qty": qty, "attributes": attrs})
+
+	return lines, skipped_items
 
 
 def get_return_options(name: str) -> ReturnOptions:

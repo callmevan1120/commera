@@ -284,3 +284,211 @@ class TestFrcPortalCheckout(TestCase):
 
 		get_refund_plan.assert_called_once_with("SO-PREPAID-001")
 		submit_refund.assert_called_once_with("SO-PREPAID-001", payment_entry, 50000.0)
+
+	def test_reorder_order_replaces_cart_with_sellable_items(self):
+		from commera.sdk import account
+
+		order_rows = [
+			frappe._dict(
+				item_code="PEL260076",
+				item_name="Paper Bag Ropi",
+				qty=3,
+				custom_line_attributes='{"note": "urgent"}',
+			),
+			frappe._dict(
+				item_code="PJ260010",
+				item_name="Dough Croissant",
+				qty=5,
+				custom_line_attributes=None,
+			),
+		]
+		existing_cart = frappe._dict(revision=4)
+		priced_cart = {"lines": [{"item_code": "PEL260076", "qty": 3}], "total_quantity": 5}
+		market_prices = Mock(get_unavailable=Mock(return_value=set()))
+		stocks = {
+			"PEL260076": {"stock_qty": 10, "unlimited": False},
+			"PJ260010": {"stock_qty": 2, "unlimited": False},
+		}
+
+		with (
+			patch.object(account, "get_own_order", return_value="SO-FRC-010"),
+			patch.object(account.frappe, "get_all", return_value=order_rows),
+			patch.object(account.frappe, "get_cached_value", return_value="Gudang Jakarta - JURI"),
+			patch.object(account, "get_listed_items", return_value={"PEL260076", "PJ260010"}),
+			patch.object(account.MarketPrices, "current", return_value=market_prices),
+			patch.object(account, "get_shopper_stocks", return_value=stocks),
+			patch.object(account, "get_session_cart", return_value=existing_cart),
+			patch.object(account.cart_sdk, "set_lines", return_value=priced_cart) as set_lines,
+		):
+			result = account.reorder_order("SO-FRC-010")
+
+		set_lines.assert_called_once_with(
+			[
+				{"item_code": "PEL260076", "qty": 3, "attributes": {"note": "urgent"}},
+				{"item_code": "PJ260010", "qty": 2, "attributes": None},
+			],
+			4,
+		)
+		self.assertEqual(result, {"cart": priced_cart, "skipped_items": []})
+
+	def test_reorder_order_skips_unavailable_items_and_reports_them(self):
+		from commera.sdk import account
+
+		order_rows = [
+			frappe._dict(item_code="PEL260076", item_name="Paper Bag Ropi", qty=2, custom_line_attributes=None),
+			frappe._dict(item_code="OLD-UNLISTED", item_name="Item Lama", qty=1, custom_line_attributes=None),
+			frappe._dict(item_code="NO-PRICE", item_name="Tanpa Harga", qty=1, custom_line_attributes=None),
+			frappe._dict(item_code="OUT-OF-STOCK", item_name="Stok Habis", qty=2, custom_line_attributes=None),
+		]
+		priced_cart = {"lines": [{"item_code": "PEL260076", "qty": 2}], "total_quantity": 2}
+		market_prices = Mock(get_unavailable=Mock(return_value={"NO-PRICE"}))
+		stocks = {
+			"PEL260076": {"stock_qty": 10, "unlimited": False},
+			"OUT-OF-STOCK": {"stock_qty": 0, "unlimited": False},
+		}
+
+		with (
+			patch.object(account, "get_own_order", return_value="SO-FRC-011"),
+			patch.object(account.frappe, "get_all", return_value=order_rows),
+			patch.object(account.frappe, "get_cached_value", return_value="Gudang Jakarta - JURI"),
+			patch.object(account, "get_listed_items", return_value={"PEL260076", "NO-PRICE", "OUT-OF-STOCK"}),
+			patch.object(account.MarketPrices, "current", return_value=market_prices),
+			patch.object(account, "get_shopper_stocks", return_value=stocks),
+			patch.object(account, "get_session_cart", return_value=None),
+			patch.object(account.cart_sdk, "set_lines", return_value=priced_cart) as set_lines,
+		):
+			result = account.reorder_order("SO-FRC-011")
+
+		set_lines.assert_called_once_with(
+			[{"item_code": "PEL260076", "qty": 2, "attributes": None}],
+			None,
+		)
+		self.assertEqual(
+			result, {"cart": priced_cart, "skipped_items": ["Item Lama", "Tanpa Harga", "Stok Habis"]}
+		)
+
+	def test_reorder_order_throws_without_clearing_cart_when_all_items_unavailable(self):
+		from commera.sdk import account
+
+		order_rows = [
+			frappe._dict(item_code="OLD-UNLISTED", item_name="Item Lama", qty=1, custom_line_attributes=None),
+		]
+		market_prices = Mock(get_unavailable=Mock(return_value=set()))
+
+		with (
+			patch.object(account, "get_own_order", return_value="SO-FRC-012"),
+			patch.object(account.frappe, "get_all", return_value=order_rows),
+			patch.object(account, "get_listed_items", return_value=set()),
+			patch.object(account.MarketPrices, "current", return_value=market_prices),
+			patch.object(account.cart_sdk, "set_lines") as set_lines,
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "available"):
+				account.reorder_order("SO-FRC-012")
+
+		set_lines.assert_not_called()
+
+	def test_reorder_order_blocks_non_owner(self):
+		from commera.sdk import account
+
+		with (
+			patch.object(account, "get_shopper", return_value="frc260173@erp.local"),
+			patch.object(account, "get_order_access", return_value=None),
+		):
+			with self.assertRaises(frappe.DoesNotExistError):
+				account.reorder_order("SO-OTHER-001")
+
+	def test_get_sales_units_falls_back_to_stock_uom(self):
+		from commera import base_prices
+
+		rows = [
+			frappe._dict(name="PJ260010", sales_uom="Pack", stock_uom="Pcs"),
+			frappe._dict(name="PEL260076", sales_uom="", stock_uom="Pcs"),
+			frappe._dict(name="BB26026", sales_uom="kg", stock_uom="kg"),
+		]
+		with patch.object(base_prices.frappe, "get_all", return_value=rows):
+			units = base_prices.get_sales_units(["PJ260010", "PEL260076", "BB26026"])
+
+		self.assertEqual(units, {"PJ260010": "Pack", "PEL260076": "Pcs", "BB26026": "kg"})
+
+	def test_order_and_cart_lines_expose_uom(self):
+		from commera.commera_ecommerce.doctype.commera_cart.commera_cart import get_priced_line
+		from commera.sdk import orders as orders_sdk
+
+		order = frappe._dict(
+			name="SO-UOM-001",
+			customer="CUST-260159",
+			customer_name="Outlet Plaza Haji",
+			contact_email="frc260159@erp.local",
+			contact_phone=None,
+			transaction_date="2026-12-22",
+			order_type="Shopping Cart",
+			currency="IDR",
+			total=100000,
+			net_total=100000,
+			grand_total=100000,
+			rounded_total=100000,
+			rounding_adjustment=0,
+			base_grand_total=100000,
+			base_rounded_total=100000,
+			custom_ecommerce_payment_mode="Pembayaran Reguler",
+			docstatus=1,
+			status="To Deliver and Bill",
+			custom_ecommerce_status="Order Placed",
+			shipping_rule=None,
+			lifecycle=frappe._dict(),
+			custom_cart_attributes=None,
+			tags=[],
+			lines=[
+				frappe._dict(
+					name="SOI-1",
+					item_code="PJ260010",
+					item_name="Dough Croissant",
+					size=None,
+					qty=10,
+					uom="Pack",
+					stock_uom="Pcs",
+					delivered_qty=0,
+					rate=10000,
+					amount=100000,
+					image=None,
+					custom_code_discount=0,
+					custom_line_attributes=None,
+				),
+				frappe._dict(
+					name="SOI-2",
+					item_code="PEL260076",
+					item_name="Paper Bag Ropi",
+					size=None,
+					qty=5,
+					uom=None,
+					stock_uom="Pcs",
+					delivered_qty=0,
+					rate=1000,
+					amount=5000,
+					image=None,
+					custom_code_discount=0,
+					custom_line_attributes=None,
+				),
+			],
+		)
+		products = Mock(get_order_title=Mock(side_effect=lambda _code, name: name))
+		with patch.object(orders_sdk, "get_allocations", return_value=[]):
+			result = orders_sdk.get_order_result(order, set(), [], None, (), products)
+
+		self.assertEqual([line["uom"] for line in result["items"]], ["Pack", "Pcs"])
+
+		cart_line = get_priced_line(
+			frappe._dict(name="CL-1", item_code="PJ260010", qty=3, selected=1, attributes=None),
+			frappe._dict(
+				item_name="Dough Croissant",
+				uom="Pack",
+				stock_uom="Pcs",
+				price_list_rate=10000,
+				rate=10000,
+				custom_code_discount=0,
+				custom_discount=None,
+				amount=30000,
+			),
+			True,
+		)
+		self.assertEqual(cart_line["uom"], "Pack")

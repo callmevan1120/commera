@@ -161,6 +161,24 @@ test('a wrong code is a StorefrontError and changes no session', async () => {
 	assert.deepEqual(auth_events, []);
 });
 
+test('orders.reorder posts the order name and announces the replaced cart', async () => {
+	const cart = { lines: [{ line_id: 'l-1', item_code: 'TEE-M', qty: 2 }], total_quantity: 2 };
+	const result = { cart, skipped_items: ['Old Item'] };
+	const calls = add_fake_fetch({ reorder: { body: { data: result } } });
+	const cart_events = [];
+	const target = new EventTarget();
+	target.addEventListener('commera:cart-updated', (event) =>
+		cart_events.push(event.detail),
+	);
+	globalThis.dispatchEvent = target.dispatchEvent.bind(target);
+
+	assert.deepEqual(await orders.reorder('SO-0001'), result);
+	assert.equal(calls[0].url, '/api/v2/method/commera.api.storefront.orders.reorder');
+	assert.equal(calls[0].options.method, 'POST');
+	assert.deepEqual(calls[0].body, { name: 'SO-0001' });
+	assert.deepEqual(cart_events, [cart]);
+});
+
 function listen_for_auth_changes() {
 	const auth_events = [];
 	const target = new EventTarget();

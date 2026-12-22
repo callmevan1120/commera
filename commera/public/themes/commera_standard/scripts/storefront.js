@@ -248,6 +248,10 @@ function product_form(product) {
 			return this.variant ? this.variant.price : product.price;
 		},
 
+		get unit() {
+			return this.variant?.unit || product.unit || '';
+		},
+
 		get compare_at_price() {
 			const compare_at_price = this.variant?.compare_at_price;
 			return compare_at_price > this.price ? compare_at_price : null;
@@ -1297,6 +1301,7 @@ document.addEventListener('alpine:init', () => {
 		busy: false,
 		error: '',
 		stock_limit_line: null,
+		skipped_items: [],
 
 		get count() {
 			return this.cart?.total_quantity ?? 0;
@@ -1308,6 +1313,14 @@ document.addEventListener('alpine:init', () => {
 		},
 
 		async init() {
+			try {
+				const raw = sessionStorage.getItem('commera:reorder_skipped');
+				if (raw) {
+					sessionStorage.removeItem('commera:reorder_skipped');
+					const parsed = JSON.parse(raw);
+					if (Array.isArray(parsed)) this.skipped_items = parsed;
+				}
+			} catch {}
 			globalThis.addEventListener('commera:cart-updated', (event) => {
 				this.cart = event.detail;
 				this.status = 'ready';
@@ -1660,6 +1673,27 @@ document.addEventListener('alpine:init', () => {
 				await commera.orders.cancel(name);
 				location.reload();
 			});
+		},
+
+		async reorder() {
+			await save_change_and_leave(
+				this,
+				async () => {
+					const result = await commera.orders.reorder(name);
+					try {
+						if (result?.skipped_items?.length) {
+							sessionStorage.setItem(
+								'commera:reorder_skipped',
+								JSON.stringify(result.skipped_items),
+							);
+						} else {
+							sessionStorage.removeItem('commera:reorder_skipped');
+						}
+					} catch {}
+					location.assign(commera.url('/cart'));
+				},
+				'reorder',
+			);
 		},
 
 		async request_return() {

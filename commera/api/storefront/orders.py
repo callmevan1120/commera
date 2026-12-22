@@ -14,6 +14,12 @@ def cancel_order(name: str) -> ShopperOrderDetail:
 	return account.cancel_order(cstr(name))
 
 
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=60, seconds=60 * 60, user_based=True)
+def reorder(name: str) -> dict:
+	return account.reorder_order(cstr(name))
+
+
 @frappe.whitelist(methods=["GET"])
 @rate_limit(limit=300, seconds=60, user_based=True)
 def get_return_options(name: str) -> ReturnOptions:

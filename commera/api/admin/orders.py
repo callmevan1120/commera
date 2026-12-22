@@ -731,6 +731,8 @@ def read_order_lines(order_names: list[str]) -> dict[str, list]:
 			"item_code",
 			"item_name",
 			"qty",
+			"uom",
+			"stock_uom",
 			"delivered_qty",
 			"delivered_by_supplier",
 			"rate",

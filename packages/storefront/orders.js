@@ -4,6 +4,16 @@ export async function cancel(name) {
 	return post('orders.cancel_order', { name });
 }
 
+export async function reorder(name) {
+	const result = await post('orders.reorder', { name });
+	if (result?.cart) {
+		globalThis.dispatchEvent(
+			new CustomEvent('commera:cart-updated', { detail: result.cart }),
+		);
+	}
+	return result;
+}
+
 export async function get_return_options(name) {
 	return get('orders.get_return_options', { name });
 }

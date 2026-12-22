@@ -1,4 +1,4 @@
-{% from "components/macros/icons.html" import spinner %}
+{% from "components/macros/icons.html" import icon, spinner %}
 {% set account_links = [
 	("orders", _("Orders"), url("/account/orders")),
 	("profile", _("Profile"), url("/account/profile")),
@@ -6,11 +6,11 @@
 	("wishlist", _("Wishlist"), url("/account/wishlist")),
 ] %}
 
-{% macro account_shell(active, title, show_nav=True, lede="") %}
+{% macro account_shell(active, title, show_nav=True, lede="", back_link=None) %}
 <section class="section-x pt-6 md:pt-10">
-	<h1 class="page-title">{{ title }}</h1>
+	{% if title %}<h1 class="page-title">{{ title }}</h1>{% endif %}
 	{% if lede %}<p class="mt-2 max-w-[60ch] text-p-md text-ink-gray-6">{{ lede }}</p>{% endif %}
-	<div class="mt-8 flex flex-col gap-8 md:mt-12 md:flex-row md:gap-16">
+	<div class="{{ 'mt-8 md:mt-12 ' if title or lede else '' }}flex flex-col gap-8 md:flex-row md:gap-16">
 		{% if show_nav %}
 		<nav class="-mx-5 flex shrink-0 gap-1 overflow-x-auto px-5 [scrollbar-width:none] max-md:ltr:mask-r-from-90% max-md:rtl:mask-l-from-90% md:mx-0 md:w-52 md:flex-col md:px-0 [&::-webkit-scrollbar]:hidden" aria-label="{{ _('Account') }}">
 			{% for key, label, href in account_links %}
@@ -21,5 +21,10 @@
 		{% endif %}
 		<div class="min-w-0 flex-1">{{ caller() }}</div>
 	</div>
+	{% if back_link %}
+	<div class="mt-6">
+		<a href="{{ back_link[1] | e }}" class="-ms-1 inline-flex min-h-10 items-center gap-1 px-1 text-md text-ink-gray-8 link hover:text-ink-gray-9">{{ icon("left", "size-4 rtl:rotate-180") }}{{ back_link[0] }}</a>
+	</div>
+	{% endif %}
 </section>
 {%- endmacro %}

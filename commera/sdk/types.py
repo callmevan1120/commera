@@ -100,6 +100,7 @@ class OrderLine(TypedDict):
 	title: str
 	size: str | None
 	qty: float
+	uom: str | None
 	delivered_qty: float
 	rate: float
 	amount: float
@@ -180,6 +181,7 @@ class CartLine(TypedDict):
 	item_code: str
 	title: str
 	qty: float
+	uom: str | None
 	rate: float
 	amount: float
 	discount: float
@@ -261,6 +263,7 @@ class PricedCartLine(TypedDict):
 	item_code: str
 	title: str
 	qty: int
+	uom: str | None
 	selected: bool
 	attributes: dict[str, str]
 	price: float
