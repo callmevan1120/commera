@@ -3,10 +3,11 @@
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils import get_url_to_form
+from frappe.utils import cint, cstr, get_url_to_form
 from frappe.website.utils import clear_cache as clear_website_cache
 
 from commera.commera_ecommerce.doctype.commera_settings.headless_storefront import sync_headless_oauth_client
+from commera.localization.address_states import clear_address_states_cache, get_plain_name
 from commera.localization.languages import (
 	MAX_STOREFRONT_LANGUAGES,
 	StorefrontLanguages,
@@ -44,6 +45,9 @@ class CommeraSettings(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		from commera.commera_ecommerce.doctype.commera_address_region.commera_address_region import (
+			CommeraAddressRegion,
+		)
 		from commera.commera_ecommerce.doctype.commera_email.commera_email import CommeraEmail
 		from commera.commera_ecommerce.doctype.commera_storefront_app.commera_storefront_app import (
 			CommeraStorefrontApp,
@@ -64,6 +68,7 @@ class CommeraSettings(Document):
 		)
 
 		accent_color: DF.Color | None
+		address_regions: DF.Table[CommeraAddressRegion]
 		ai_crawlers: DF.Literal["Allow all", "Block AI training", "Block all AI crawlers"]
 		allow_guest_checkout: DF.Check
 		attribute_name_field: DF.Data | None
@@ -122,6 +127,7 @@ class CommeraSettings(Document):
 		product_list_og_image: DF.AttachImage | None
 		products_per_page: DF.Literal["12", "24", "48"]
 		reason_for_return: DF.Table[ReturnReason]
+		replace_default_address_regions: DF.Check
 		return_period: DF.Int
 		sale_price_list: DF.Link | None
 		search_content_fields: DF.Table[SearchContentField]
@@ -160,6 +166,7 @@ class CommeraSettings(Document):
 		self.validate_search_result_fields()
 		self.validate_search_engine()
 		self.validate_storefront_languages()
+		self.validate_address_regions()
 		validate_markets_for_store(self)
 		validate_customer_emails(self)
 		sync_headless_oauth_client(self)
@@ -204,6 +211,21 @@ class CommeraSettings(Document):
 				row.published = 1
 		if storefront_languages_changed(self.get_doc_before_save(), self):
 			validate_no_market_url(default, codes)
+
+	def validate_address_regions(self):
+		seen = set()
+		for row in self.get("address_regions") or []:
+			row.region = cstr(row.region).strip()
+			if not row.region:
+				frappe.throw(frappe._("Province / Region cannot be empty."))
+			key = (row.country, get_plain_name(row.region).casefold())
+			if key in seen:
+				frappe.throw(
+					frappe._("Duplicate region {0} for country {1}.").format(
+						frappe.bold(row.region), frappe.bold(row.country)
+					)
+				)
+			seen.add(key)
 
 	def validate_search_engine(self):
 		engine = get_engine_class(self.get("search_engine"))
@@ -278,6 +300,8 @@ class CommeraSettings(Document):
 
 	def on_update(self):
 		before = self.get_doc_before_save()
+		if before is None or address_regions_changed(before, self):
+			clear_address_states_cache()
 		if get_enabled_storefront_apps(before) != get_enabled_storefront_apps(self):
 			clear_storefront_plugin_cache()
 			clear_website_cache()
@@ -508,6 +532,16 @@ def storefront_languages_changed(before, after) -> bool:
 		return doc.get("default_storefront_language"), rows
 
 	return languages(before) != languages(after)
+
+
+def address_regions_changed(before, after) -> bool:
+	def snapshot(doc):
+		if doc is None:
+			return None
+		rows = [(row.country, cstr(row.region).strip()) for row in doc.get("address_regions") or []]
+		return cint(doc.get("replace_default_address_regions")), rows
+
+	return snapshot(before) != snapshot(after)
 
 
 def validate_price_list_currency(price_list: str, currency: str, label: str):

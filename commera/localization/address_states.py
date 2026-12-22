@@ -7,12 +7,16 @@ import frappe
 import pycountry
 from frappe import _
 from frappe.utils.caching import site_cache
+from frappe.utils.data import cint, cstr
 
 from commera.utils import to_ascii_digits
 
 INDIA = "India"
 INDIA_EXCLUDED_STATES = ("Other Countries", "Other Territory")
 PHONE_PATTERN = re.compile(r"\+(\d{1,4})\s+([\d\s().-]+)")
+GEOGRAPHICAL_UNIT_TYPE = "Geographical unit"
+ADDRESS_REGION_DOCTYPE = "Commera Address Region"
+CUSTOM_REGIONS_CACHE_KEY = "commera:custom_address_regions"
 
 
 class AddressStateError(frappe.ValidationError):
@@ -50,24 +54,82 @@ def get_country_code(country: str | None) -> str | None:
 
 
 @site_cache(maxsize=256)
-def get_states(country: str | None, code: str | None) -> tuple[list[str], str | None]:
+def get_default_states(country: str | None, code: str | None) -> tuple[list[str], str | None]:
 	if country == INDIA and "india_compliance" in frappe.get_installed_apps():
 		from india_compliance.gst_india.constants import STATE_NUMBERS
 
 		return sorted(state for state in STATE_NUMBERS if state not in INDIA_EXCLUDED_STATES), "State"
 	if not code:
 		return [], None
-	subdivisions = [
-		subdivision
-		for subdivision in pycountry.subdivisions.get(country_code=code.upper()) or []
-		if subdivision.parent_code is None
-	]
+	all_subdivisions = list(pycountry.subdivisions.get(country_code=code.upper()) or [])
+	subdivisions = [subdivision for subdivision in all_subdivisions if subdivision.parent_code is None]
+	if subdivisions and all(subdivision.type == GEOGRAPHICAL_UNIT_TYPE for subdivision in subdivisions):
+		child_subdivisions = [
+			subdivision for subdivision in all_subdivisions if subdivision.parent_code is not None
+		]
+		if child_subdivisions:
+			subdivisions = child_subdivisions
 	if not subdivisions:
 		return [], None
 	english = gettext.translation("iso3166-2", pycountry.LOCALES_DIR, languages=["en"], fallback=True)
 	state_type = Counter(subdivision.type for subdivision in subdivisions).most_common(1)[0][0]
 	states = {get_plain_name(english.gettext(subdivision.name)) for subdivision in subdivisions}
 	return sorted(states), state_type
+
+
+def get_states(country: str | None, code: str | None) -> tuple[list[str], str | None]:
+	default_states, state_type = get_default_states(country, code)
+	custom_config = get_custom_address_regions()
+	custom_states = custom_config["by_country"].get(country, []) if country else []
+	if not custom_states:
+		return default_states, state_type
+	source = custom_states if custom_config["replace_defaults"] else [*default_states, *custom_states]
+	deduped = {}
+	for name in source:
+		if key := get_plain_name(name).casefold():
+			deduped[key] = name
+	return sorted(deduped.values(), key=str.casefold), state_type or "Region"
+
+
+def get_custom_address_regions() -> dict:
+	return frappe.cache.get_value(CUSTOM_REGIONS_CACHE_KEY, generator=fetch_custom_address_regions)
+
+
+def fetch_custom_address_regions() -> dict:
+	if not frappe.db.table_exists(ADDRESS_REGION_DOCTYPE):
+		return {"replace_defaults": False, "by_country": {}}
+	replace_defaults = bool(
+		cint(frappe.db.get_single_value("Commera Settings", "replace_default_address_regions"))
+	)
+	rows = frappe.get_all(
+		ADDRESS_REGION_DOCTYPE,
+		filters={
+			"parent": "Commera Settings",
+			"parenttype": "Commera Settings",
+			"parentfield": "address_regions",
+		},
+		fields=["country", "region"],
+		order_by="idx asc",
+	)
+	by_country: dict[str, list[str]] = {}
+	for row in rows:
+		country_name = cstr(row.get("country")).strip()
+		region_name = cstr(row.get("region")).strip()
+		if country_name and region_name:
+			by_country.setdefault(country_name, []).append(region_name)
+	return {"replace_defaults": replace_defaults, "by_country": by_country}
+
+
+def clear_address_states_cache(*_args, **_kwargs):
+	get_default_states.clear_cache()
+	delete_custom_address_regions_cache()
+	if getattr(frappe, "db", None):
+		frappe.db.after_commit.add(delete_custom_address_regions_cache)
+		frappe.db.after_rollback.add(delete_custom_address_regions_cache)
+
+
+def delete_custom_address_regions_cache():
+	frappe.cache.delete_value(CUSTOM_REGIONS_CACHE_KEY)
 
 
 def get_plain_name(name: str) -> str:

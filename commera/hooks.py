@@ -76,6 +76,7 @@ clear_cache = [
 	"commera.storefront_plugins.clear_storefront_plugin_cache",
 	"commera.base_prices.clear_base_prices_cache",
 	"commera.storefront_cache.clear_all_storefront_caches",
+	"commera.localization.address_states.clear_address_states_cache",
 ]
 
 # Without this, records of a custom doctype never import on migrate (frappe/model/sync.py).

@@ -45,6 +45,9 @@
   "column_break_iirq",
   "column_break_oopm",
   "cod_enabled",
+  "address_regions_section",
+  "replace_default_address_regions",
+  "address_regions",
   "bulk_import_tab",
   "create_variants_automatically_on_configurator_creation",
   "section_break_ekez",
@@ -690,6 +693,25 @@
    "label": "COD"
   },
   {
+   "fieldname": "address_regions_section",
+   "fieldtype": "Section Break",
+   "label": "Address Regions"
+  },
+  {
+   "default": "0",
+   "description": "When checked, countries listed below use only your custom provinces/regions instead of merging them with the ISO defaults.",
+   "fieldname": "replace_default_address_regions",
+   "fieldtype": "Check",
+   "label": "Replace Default Regions for Listed Countries"
+  },
+  {
+   "description": "Add custom provinces or regions per country for storefront address forms.",
+   "fieldname": "address_regions",
+   "fieldtype": "Table",
+   "label": "Address Regions",
+   "options": "Commera Address Region"
+  },
+  {
    "fieldname": "email_section",
    "fieldtype": "Section Break",
    "label": "Email"
@@ -1018,7 +1040,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-29 10:07:53.688667",
+ "modified": "2026-12-22 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Commera Ecommerce",
  "name": "Commera Settings",
